@@ -40,3 +40,19 @@ build/
 *.fls
 *.fdb_latexmk
 *.synctex.gz
+
+### Uploaded Images ###
+uploads/
+backend/uploads/
+
+### OS & Temp Files ###
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.dumpstream
+*.bak
+.env
+
+### Local Slides & Report Templates ###
+/*.pdf
+/*.docx
