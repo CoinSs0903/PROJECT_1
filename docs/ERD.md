@@ -37,6 +37,7 @@ erDiagram
     users ||--o| wallets : "sở hữu ví"
     users ||--o{ notifications : "nhận thông báo"
     users ||--o{ reviews : "đánh giá uy tín"
+    users ||--o{ audit_logs : "ghi vết thao tác"
 
     categories ||--o{ categories : "danh mục cha - con"
     categories ||--o{ items : "phân loại"
@@ -46,10 +47,27 @@ erDiagram
     auctions ||--o{ proxy_bids : "nhận mức giá trần"
     auctions ||--o{ bids : "ghi nhận bước giá"
     auctions ||--o| orders : "chốt đơn hàng (1-1)"
-    auctions ||--o{ complaints : "bị khiếu nại"
 
     orders ||--o{ reviews : "đánh giá đơn hàng"
+    orders ||--o{ complaints : "khiếu nại đơn hàng"
     wallets ||--o{ transactions : "biến động số dư"
+
+    users {
+        bigint id PK
+        varchar username "UK"
+        varchar email "UK"
+        varchar password_hash
+        varchar full_name
+        varchar phone_number
+        text shipping_address
+        varchar bank_name
+        varchar bank_account_number
+        varchar role "ROLE_USER, ROLE_ADMIN"
+        int unpaid_strikes_count
+        varchar status "ACTIVE, RESTRICTED_BIDDING, BANNED"
+        datetime created_at
+        datetime updated_at
+    }
 
     categories {
         bigint id PK
@@ -81,19 +99,20 @@ erDiagram
 
     auctions {
         bigint id PK
-        bigint item_id FK "Bỏ UNIQUE để 1 Item có thể Relist nhiều lần"
+        bigint item_id FK "1-N hỗ trợ Relist nhiều lần"
         bigint starting_price "Giá khởi điểm"
         bigint step_price "Bước giá tối thiểu"
         bigint reserve_price "Giá sàn ẩn (NULL nếu không đặt)"
         bigint buy_it_now_price "Giá mua đứt ngay (NULL nếu không có)"
-        bigint shipping_fee "Phí vận chuyển công khai trên phiên"
+        bigint shipping_fee "Mặc định 0 (Phí ship ấn định trên đơn sau đấu giá)"
         boolean is_reserve_met "Đã chạm giá sàn chưa"
         bigint current_price "Giá công khai hiện tại"
         bigint highest_bidder_id FK "Người đang dẫn đầu"
         int bid_count "Số lượt bid"
         datetime start_time "Giờ bắt đầu"
         datetime end_time "Giờ kết thúc (Hard-close)"
-        varchar status "SCHEDULED, ACTIVE, ENDED_SOLD, ENDED_UNSOLD, CANCELED"
+        varchar status "PENDING_APPROVAL, SCHEDULED, ACTIVE, ENDED_SOLD, ENDED_UNSOLD, REJECTED, CANCELED"
+        text rejection_reason "Lý do từ chối / đình chỉ của Admin"
         datetime created_at
         datetime updated_at
     }
@@ -123,10 +142,12 @@ erDiagram
         bigint seller_id FK
         varchar purchase_type "AUCTION_WIN, BUY_IT_NOW"
         bigint final_price "Giá chốt món hàng"
-        bigint shipping_fee "Phí vận chuyển"
+        bigint shipping_fee "Phí vận chuyển do Admin ấn định sau đấu giá"
+        boolean shipping_fee_confirmed "Admin đã ấn định phí ship & báo 2 bên"
         bigint total_amount "final_price + shipping_fee"
         text shipping_address "Địa chỉ nhận hàng"
-        varchar status "AWAITING_PAYMENT, PAID, COMPLETED, CANCELLED_UNPAID"
+        varchar tracking_number "Mã vận đơn giao hàng"
+        varchar status "AWAITING_PAYMENT, PAID, SHIPPED, COMPLETED, CANCELLED_UNPAID"
         datetime payment_deadline "Hạn chót thanh toán (mặc định 72h)"
         datetime created_at
         datetime updated_at
@@ -194,52 +215,37 @@ erDiagram
         text description
         datetime updated_at
     }
+
+    audit_logs {
+        bigint id PK
+        varchar action
+        bigint user_id FK
+        varchar entity_name
+        bigint entity_id
+        text details
+        varchar ip_address
+        datetime created_at
+    }
 ```
 
 ---
 
-## 3. GIẢI THÍCH CHI TIẾT 14 BẢNG THEO 5 PHÂN HỆ
+## 3. DANH MỤC 15 BẢNG CHUẨN HÓA (FLYWAY V1 – V4)
 
-### 3.1. Phân hệ Danh mục & Hàng hóa (`categories`, `items`, `item_images`)
-* **`categories`:** Hỗ trợ cấu trúc cây danh mục sản phẩm (ví dụ: Điện tử $\rightarrow$ Laptop $\rightarrow$ MacBook). Cột `parent_id` trỏ ngược về chính `categories(id)`.
-* **`items`:** Lưu món hàng mà người bán muốn đưa lên sàn. Phân loại tình trạng món hàng `item_condition` (`NEW`: Mới 100%, `LIKE_NEW`: Như mới 99%, `USED`: Đã qua sử dụng, `FOR_PARTS`: Lấy linh kiện).
-* **`item_images`:** Quản lý album ảnh của món hàng để hiển thị slider trên giao diện.
-
-### 3.2. Phân hệ Đấu giá cốt lõi (`auctions`, `proxy_bids`, `bids`)
-* **`auctions`:** 
-  * Lưu thông số phiên đấu giá: `starting_price`, `step_price`, `reserve_price` (giá sàn bảo lưu bí mật), `buy_it_now_price` (giá mua đứt ngay).
-  * **Đặc tính hỗ trợ Relist:** Bỏ ràng buộc `UNIQUE(item_id)` để 1 món hàng có thể tạo phiên đấu giá mới nếu phiên cũ kết thúc không thành công (`ENDED_UNSOLD`).
-  * Denormalization tối ưu hiệu năng: Cột `current_price` và `highest_bidder_id` được cập nhật liên tục để phòng đấu giá truy vấn $O(1)$ mà không cần chạy `SELECT MAX()` trên hàng ngàn bước giá.
-* **`proxy_bids`:** Trái tim của cơ chế đấu giá tự động. Lưu giá trần tối đa (`max_amount`) mà người dùng sẵn sàng chi trả. Ràng buộc `UNIQUE(auction_id, bidder_id)`.
-* **`bids`:** Bảng bất biến ghi lại lịch sử từng bước giá nhảy công khai. Cờ `is_auto_bid` phân biệt bước giá tự động sinh ra bởi Proxy Engine với bước giá do người dùng nhập.
-
-### 3.3. Phân hệ Đơn hàng & Đánh giá (`orders`, `reviews`)
-* **`orders`:** Khi có người thắng phiên hoặc bấm Mua ngay, hệ thống tạo bản ghi `orders` với `status = 'AWAITING_PAYMENT'`. Người thắng có 72 giờ (`payment_deadline`) để thanh toán.
-* **`reviews`:** Hệ thống đánh giá uy tín 2 chiều giữa Người mua và Người bán sau khi hoàn tất đơn hàng, tạo nên thang điểm uy tín cho tài khoản.
-
-### 3.4. Phân hệ Ví & Dòng tiền (`wallets`, `transactions`)
-* **`wallets`:** Quản lý số dư khả dụng `available_balance`. Bỏ `frozen_balance` do không còn cơ chế giam cọc. Hệ thống gồm ví người dùng và ví doanh thu sàn `SYSTEM_REVENUE`.
-* **`transactions`:** Sổ cái ghi nhận mọi biến động tiền: nạp (`TOPUP`), rút (`WITHDRAW`), trả tiền đơn hàng (`PAYMENT`), giải ngân cho người bán (`PAYOUT`), thu phí hoa hồng sàn (`SERVICE_FEE`). Cột `idempotency_key` chống trừ tiền 2 lần.
-
-### 3.5. Phân hệ Vận hành, Giám sát & Cấu hình (`notifications`, `audit_logs`, `complaints`, `system_configs`)
-* **`notifications`:** Bắn thông báo tức thời khi bị vượt giá (**Outbid Alert**), phiên sắp kết thúc trong 15 phút, báo thắng cuộc.
-* **`complaints`:** Quản lý khiếu nại món hàng không đúng mô tả hoặc không nhận được hàng.
-* **`audit_logs`:** Nhật ký kiểm toán bất biến phục vụ tra cứu bảo mật.
-* **`system_configs`:** Lưu bảng bước giá chuẩn, % phí sàn và thời hạn thanh toán đơn hàng.
-
----
-
-## 4. BẢNG ĐỐI CHIẾU THAY ĐỔI SO VỚI MÔ HÌNH CŨ
-
-| Thao tác | Tên bảng | Lý do điều chỉnh |
-| :--- | :--- | :--- |
-| ❌ **Xóa bỏ** | `registrations`, `deposits` | Bỏ rào cản đăng ký trước và nộp tiền cọc (cho phép Instant Bidding). |
-| ❌ **Xóa bỏ** | `holidays` | Đồng hồ đếm ngược 24/7, không phụ thuộc ngày làm việc hay lễ tết. |
-| ❌ **Xóa bỏ** | `auction_minutes` | Bỏ biên bản đấu giá hành chính rườm rà. |
-| ❌ **Xóa bỏ** | `listing_change_requests` | Seller được phép tự chỉnh sửa thông tin mô tả khi chưa có ai bid. |
-| ❌ **Xóa bỏ** | `seller_profiles` | Tối giản; mọi User đã kích hoạt đều có quyền đăng bán món hàng. |
-| 🔄 **Đổi tên & Sửa** | `assets` $\rightarrow$ `items` | Đổi thành hàng hóa thương mại. Thêm `category_id`, `item_condition`. |
-| 🔄 **Sửa đổi** | `auctions` | Bỏ `deposit_*`, `registration_deadline`, bỏ `UNIQUE(item_id)`. Thêm `reserve_price`, `buy_it_now_price`, `is_reserve_met`, `bid_count`. |
-| ➕ **Thêm mới** | `categories` | Cây danh mục hàng hóa đa cấp. |
-| ➕ **Thêm mới** | `proxy_bids` | Lưu mức giá trần tối đa bí mật của từng bidder. |
-| 🔄 **Nâng cấp** | `settlements` $\rightarrow$ `orders` | Chuyển thành Đơn hàng thương mại: lưu địa chỉ giao nhận, phí ship, hạn thanh toán 72h. |
+| STT | Tên bảng | Phân hệ | Khóa / Ràng buộc trọng tâm |
+| :-: | :--- | :--- | :--- |
+| 1 | `users` | Người dùng | `UNIQUE(username)`, `UNIQUE(email)`, `role`, `unpaid_strikes_count`, `status` |
+| 2 | `categories` | Danh mục | `parent_id` tự tham chiếu, `UNIQUE(slug)`, `display_order` |
+| 3 | `items` | Hàng hóa | `seller_id`, `category_id`, `item_condition`, `main_image_url` |
+| 4 | `item_images` | Hàng hóa | `item_id` (`ON DELETE CASCADE`), `display_order` |
+| 5 | `auctions` | Đấu giá | `item_id` (1-N), `reserve_price`, `buy_it_now_price`, `status`, `rejection_reason` |
+| 6 | `proxy_bids` | Đấu giá tự động | `UNIQUE(auction_id, bidder_id)`, `max_amount > 0` |
+| 7 | `bids` | Đấu giá tự động | Append-only, `bid_amount > 0`, `is_auto_bid`, `bid_time DATETIME(3)` |
+| 8 | `orders` | Đơn hàng | `UNIQUE(auction_id)`, `shipping_fee_confirmed`, `total_amount = final_price + shipping_fee` |
+| 9 | `wallets` | Tài chính | `UNIQUE(user_id)`, `wallet_type` (`USER`, `SYSTEM_REVENUE`), `CHECK(available_balance >= 0)` |
+| 10 | `transactions` | Tài chính | Append-only, `UNIQUE(idempotency_key)`, `balance_before`, `balance_after` |
+| 11 | `reviews` | Uy tín | `UNIQUE(order_id, reviewer_id)`, `CHECK(rating BETWEEN 1 AND 5)` |
+| 12 | `notifications` | Vận hành | `user_id`, `notification_type`, `is_read`, `action_url` |
+| 13 | `complaints` | Khiếu nại | `order_id`, `complainant_id`, `evidence_url`, `status`, `resolution_note` |
+| 14 | `system_configs` | Cấu hình | `UNIQUE(config_key)`, `config_value` (`platform_fee_percent`, `payment_deadline_hours`, `max_unpaid_strikes`) |
+| 15 | `audit_logs` | Kiểm toán | Append-only, `action`, `user_id`, `entity_name`, `entity_id`, `details` |

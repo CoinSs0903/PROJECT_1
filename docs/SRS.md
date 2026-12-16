@@ -95,9 +95,9 @@ Cung cấp sàn thương mại điện tử chuyên biệt về đấu giá tr�
 * **FR-SE-06 (Nhận tiền giải ngân):** Nhận tiền hàng vào ví sau khi người mua xác nhận đã nhận hàng thành công (khấu trừ 5% phí sàn).
 
 ### 3.4. Nhóm Quản trị hệ thống (FR-AD)
-* **FR-AD-01 (Quản lý Danh mục):** Thêm, sửa, sắp xếp cây danh mục hàng hóa đa tầng.
-* **FR-AD-02 (Cấu hình hệ thống):** Cấu hình bảng bước giá chuẩn, % phí dịch vụ sàn, thời hạn thanh toán đơn hàng.
-* **FR-AD-03 (Giám sát phiên & Nhật ký):** Tra cứu toàn bộ các phiên đấu giá, xem nhật ký kiểm toán hệ thống (`audit_logs`).
+* **FR-AD-01 (Quản lý Danh mục):** Thêm, sửa, xóa an toàn và sắp xếp cây danh mục hàng hóa đa tầng.
+* **FR-AD-02 (Cấu hình hệ thống):** Cấu hình tham số động (% phí dịch vụ sàn, thời hạn thanh toán đơn hàng, số gậy bùng hàng tối đa).
+* **FR-AD-03 (Kiểm duyệt mặt hàng, Xếp lịch & Giám sát phiên):** Kiểm duyệt mặt hàng người bán gửi lên (`PENDING_APPROVAL`), xếp khung giờ mở phiên không trùng lịch (`SCHEDULED` / `ACTIVE`), ấn định phí vận chuyển trên đơn trúng đấu giá và xem nhật ký kiểm toán (`audit_logs`).
 * **FR-AD-04 (Xử lý khiếu nại):** Đối chất bằng chứng giữa người mua và người bán để đưa ra phán quyết hoàn tiền hoặc giải ngân.
 * **FR-AD-05 (Quản lý vi phạm):** Khóa/mở khóa tài khoản tích lũy đủ 3 gậy bùng hàng (**Unpaid Item Strike**).
 
@@ -148,7 +148,7 @@ Cung cấp sàn thương mại điện tử chuyên biệt về đấu giá tr�
 | :--- | :--- | :--- |
 | **BR-23** | **Ví điện tử nội bộ:** Mỗi tài khoản có 1 ví tiền (`available_balance >= 0`). Mọi giao dịch phát sinh đều ghi vết bất biến vào `transactions` kèm `idempotency_key` chống trừ tiền 2 lần. | An toàn tài chính |
 | **BR-24** | **Cơ chế tiền bảo chứng (Escrow):** Tiền thanh toán của người mua được hệ thống tạm giữ an toàn, chưa chuyển ngay cho người bán cho tới khi việc giao nhận hoàn tất. | Bảo vệ người mua |
-| **BR-25** | **Tách riêng Phí vận chuyển, Giải ngân và Phí sàn:** Seller công khai phí vận chuyển (`shipping_fee`) ngay trên phiên; khi chốt đơn Buyer chuyển cho sàn `total_amount = final_price + shipping_fee`. Khi hoàn tất đơn, sàn trích **5% hoa hồng chỉ tính trên `final_price`** vào ví `SYSTEM_REVENUE` và giải ngân cho Seller **`95% * final_price + 100% * shipping_fee`**. | Mô hình doanh thu |
+| **BR-25** | **Phí vận chuyển sau đấu giá, Giải ngân gộp và Phí sàn:** Sau khi phiên chốt người thắng, Admin ấn định phí vận chuyển (`shipping_fee`) trên đơn hàng và thông báo 2 bên; Buyer chuyển gộp `total_amount = final_price + shipping_fee` cho Admin giữ bảo chứng. Khi hoàn tất đơn, sàn trích **5% hoa hồng chỉ tính trên `final_price`** vào ví `SYSTEM_REVENUE` và giải ngân gộp cho Seller **`95% * final_price + 100% * shipping_fee`**. | Mô hình doanh thu |
 | **BR-26** | **Đánh giá uy tín 2 chiều:** Sau khi hoàn thành đơn hàng, người mua và người bán có quyền đánh giá điểm sao (1–5 sao) và để lại nhận xét công khai về đối phương. | Hệ thống tín nhiệm |
 | **BR-27** | **Quy trình Khiếu nại 7 ngày & Đối chất 48 giờ:** Buyer có quyền gửi khiếu nại trong vòng **7 ngày** từ khi giao hàng $\rightarrow$ Đơn chuyển trạng thái **Đang tranh chấp (`DISPUTED`)** và khóa tạm tiền trong ví bảo chứng (dừng đếm ngược tự động giải ngân) $\rightarrow$ Seller có **48 giờ** nộp bằng chứng đối chất (video đóng gói, vận đơn); nếu quá 48 giờ Seller không phản hồi, Admin xử Buyer thắng và hoàn tiền 100%. | Bảo đảm chất lượng |
 | **BR-28** | **Nhật ký kiểm toán (Audit Trail):** Mọi hành động nhạy cảm (đặt giá, hủy phiên, sửa thông tin, thanh toán) đều được lưu trữ vĩnh viễn trong `audit_logs` phục vụ tra soát. | Tính kiểm toán |

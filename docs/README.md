@@ -1,19 +1,25 @@
-# 📑 DANH MỤC TÀI LIỆU DỰ ÁN (DOCUMENTATION INDEX)
+# 📑 HỒ SƠ ĐẶC TẢ & THIẾT KẾ PHẦN MỀM (`docs/`)
 
-> **Dự án:** Hệ Thống Đấu Giá Trực Tuyến (Online Auction System)  
+> **Dự án:** Hệ Thống Đấu Giá Trực Tuyến Tự Động (`PROJECT_1` — Online Auction System)  
 > **Môn học:** Phát Triển Phần Mềm Hướng Đối Tượng (OOAD / PTPMHĐT)
 
 ---
 
-## 📂 CÁC TÀI LIỆU CHÍNH TRONG THƯ MỤC NÀY
+## 📂 DANH MỤC HỒ SƠ ĐẶC TẢ KỸ THUẬT
+
+Thư mục `docs/` chỉ lưu trữ **hồ sơ đặc tả yêu cầu và thiết kế kiến trúc phần mềm chuẩn**:
 
 | Tên File | Loại Tài Liệu | Mục Đích Sử Dụng |
 | :--- | :--- | :--- |
-| [**SRS.md**](./SRS.md) | **Đặc tả Yêu Cầu Phần Mềm (SRS)** | Tài liệu trung tâm: 35 Quy tắc nghiệp vụ, Yêu cầu chức năng 5 vai trò (FR), Use Cases, Thực thể CSDL và Yêu cầu phi chức năng (NFR). |
-| [**ERD.md**](./ERD.md) | **Thiết Kế Cơ Sở Dữ Liệu (ERD)** | Sơ đồ thực thể liên kết (Mermaid), quy ước thiết kế và chi tiết 14 bảng dữ liệu của hệ thống đấu giá. |
-| [**ERD_EXPLANATION_AND_COMPARISON.md**](./ERD_EXPLANATION_AND_COMPARISON.md) | **Giải Thích Nghiệp Vụ ERD & Cơ Chế Đấu Giá** | Phân tích chi tiết các phân hệ, luồng dữ liệu 6 giai đoạn, phương án thiết kế đấu giá tự động và ghi chú vấn đáp đồ án. |
-| [**STATE_MACHINES.md**](./STATE_MACHINES.md) | **Sơ Đồ Chuyển Trạng Thái** | Đặc tả máy trạng thái của Phiên đấu giá, Đơn hàng, Bước giá và Khiếu nại. |
-| [**DECISIONS.md**](./DECISIONS.md) | **Nhật Ký Quyết Định Kiến Trúc** | Ghi nhận các quyết định thiết kế và giải quyết điểm mờ nghiệp vụ. |
-| [**PLAN.md**](./PLAN.md) | **Kế Hoạch Thực Hiện 26 Ngày** | Lộ trình chi tiết từng ngày làm việc giữa lập trình viên và AI, phân rã theo các module chức năng từ Ngày 0 đến Ngày 26. |
-| [**PROJECT_CONTEXT.md**](./PROJECT_CONTEXT.md) | **Ngữ Cảnh Kỹ Thuật & Quy Ước AI** | Bản tóm tắt stack công nghệ, lệnh khởi chạy (`mvnw`), cấu hình cơ sở dữ liệu (`auction_db`, `auction_test`) và 6 quy tắc vàng khi lập trình. |
-| [**PROGRESS_LOG.md**](./PROGRESS_LOG.md) | **Nhật Ký Tiến Độ & Nợ Kỹ Thuật** | Theo dõi trạng thái từng module, ghi nhận nợ kỹ thuật (technical debt) và lịch sử từng phiên làm việc. |
+| [**SRS.md**](./SRS.md) | **Đặc tả Yêu Cầu Phần Mềm (SRS)** | Tài liệu trung tâm: Quy tắc nghiệp vụ cốt lõi, Yêu cầu chức năng theo vai trò (FR), Use Cases và Yêu cầu phi chức năng (NFR). |
+| [**ERD.md**](./ERD.md) | **Thiết Kế Cơ Sở Dữ Liệu (ERD)** | Quy ước thiết kế CSDL tài chính, sơ đồ thực thể liên kết Mermaid và danh mục 15 bảng chuẩn hóa (Flyway `V1`–`V4`). |
+| [**USE_CASES.md**](./USE_CASES.md) | **Đặc Tả Ca Sử Dụng (Use Cases)** | Phân quyền tác nhân (Guest, `ROLE_USER` kiêm Buyer/Seller, `ROLE_ADMIN`, Scheduler) và kịch bản các Use Case trọng tâm. |
+| [**SEQUENCES.md**](./SEQUENCES.md) | **Sơ Đồ Tuần Tự (Sequence Diagrams)** | Sơ đồ tuần tự thể hiện ranh giới `@Transactional`, khóa bi quan `FOR UPDATE` và WebSocket STOMP. |
+| [**STATE_MACHINES.md**](./STATE_MACHINES.md) | **Sơ Đồ Chuyển Trạng Thái** | Đặc tả máy trạng thái của Phiên đấu giá (`PENDING_APPROVAL` → `SCHEDULED`/`ACTIVE` → `ENDED_*`), Đơn hàng, Ví, Khiếu nại và Người dùng. |
+| [**BUSINESS_RULES.md**](./BUSINESS_RULES.md) | **Ma Trận Quy Tắc Nghiệp Vụ & Scheduler** | Ánh xạ từng mã quy tắc nghiệp vụ (`BR-01` → `BR-25`) và tác vụ lập lịch tự động tới đúng Module/Class trong mã nguồn. |
+| [**API_MAP.md**](./API_MAP.md) | **Bản Đồ Đặc Tả Endpoint / API** | Danh mục các Web Endpoints và RESTful API theo từng phân hệ. |
+| [**MODULE_INTERFACES.md**](./MODULE_INTERFACES.md) | **Giao Diện Liên Module (Facade)** | Đặc tả các hợp đồng giao tiếp Facade giữa 12 module trong kiến trúc Modular Monolith. |
+| [**DECISIONS.md**](./DECISIONS.md) | **Nhật Ký Quyết Định Thiết Kế (ADR)** | Ghi nhận 14 quyết định kiến trúc và nghiệp vụ đã chốt cho toàn hệ thống. |
+| [**PLAN.md**](./PLAN.md) | **Kế Hoạch Phát Triển Dự Án** | Lộ trình phân rã và triển khai từng phân hệ chức năng. |
+| [**PROJECT_CONTEXT.md**](./PROJECT_CONTEXT.md) | **Ngữ Cảnh Công Nghệ & Quy Ước Code** | Tóm tắt stack công nghệ, cấu hình CSDL và quy tắc lập trình thống nhất. |
+| [**PROGRESS_LOG.md**](./PROGRESS_LOG.md) | **Nhật Ký Tiến Độ Thực Hiện** | Lịch sử hoàn thiện từng module và kết quả kiểm thử hệ thống. |

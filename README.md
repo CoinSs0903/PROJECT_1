@@ -67,19 +67,20 @@ PROJECT_1/
 │   ├── pom.xml                       # Quản lý thư viện phụ thuộc Maven
 │   └── mvnw / mvnw.cmd               # Script thực thi Maven độc lập
 │
-├── 📁 docs/                          # Hệ thống tài liệu đặc tả & thiết kế phần mềm
-│   ├── SRS.md                        # Đặc tả yêu cầu phần mềm (35 Quy tắc nghiệp vụ BR)
+├── 📁 docs/                          # Hồ sơ đặc tả & thiết kế kỹ thuật phần mềm chuẩn
+│   ├── SRS.md                        # Đặc tả yêu cầu phần mềm (FR, BR, NFR)
 │   ├── ERD.md                        # Sơ đồ thực thể liên kết chuẩn hóa 15 bảng
-│   ├── ERD_EXPLANATION_AND_COMPARISON.md # Phân tích chuyên sâu nghiệp vụ & luồng dữ liệu CSDL
-│   ├── BUSINESS_RULES.md             # Tổng hợp 35 quy tắc nghiệp vụ cốt lõi
-│   ├── API_MAP.md                    # Bản đồ đặc tả RESTful API
-│   ├── SEQUENCES.md                  # Sơ đồ tuần tự các luồng tương tác chính
+│   ├── USE_CASES.md                  # Đặc tả các ca sử dụng theo vai trò
+│   ├── SEQUENCES.md                  # Sơ đồ tuần tự các luồng giao dịch chính
 │   ├── STATE_MACHINES.md             # Máy trạng thái Phiên đấu giá & Đơn hàng
-│   ├── DECISIONS.md                  # Nhật ký các quyết định kiến trúc quan trọng
+│   ├── BUSINESS_RULES.md             # Ma trận quy tắc nghiệp vụ & Scheduler
+│   ├── API_MAP.md                    # Bản đồ đặc tả Web & RESTful API
+│   ├── MODULE_INTERFACES.md          # Giao diện Facade liên module
+│   ├── DECISIONS.md                  # Nhật ký quyết định kiến trúc (ADR)
 │   ├── PLAN.md                       # Kế hoạch phát triển chi tiết
 │   ├── PROJECT_CONTEXT.md            # Ngữ cảnh công nghệ & quy tắc lập trình
 │   ├── PROGRESS_LOG.md               # Nhật ký tiến độ thực hiện
-│   └── README.md                     # Mục lục hướng dẫn tài liệu
+│   └── README.md                     # Mục lục hồ sơ đặc tả kỹ thuật
 │
 ├── 📄 start-web.bat                  # Script 1-Click tự bật MySQL, giải phóng port 8080 & chạy Web
 ├── 📄 stop-web.bat                   # Script dừng tiến trình máy chủ cổng 8080 nhanh chóng
@@ -153,14 +154,13 @@ Script sẽ tự động:
 
 ---
 
-## 📚 TÀI LIỆU KỸ THUẬT CHI TIẾT (`docs/`)
+## 📚 HỒ SƠ ĐẶC TẢ & THIẾT KẾ PHẦN MỀM (`docs/`)
 
-- 📖 [**Đặc tả Yêu Cầu Phần Mềm (SRS.md)**](./docs/SRS.md) — 35 quy tắc nghiệp vụ BR, Use Cases, NFR.
-- 🗄️ [**Thiết Kế Cơ Sở Dữ Liệu (ERD.md)**](./docs/ERD.md) — Chi tiết cấu trúc 15 bảng dữ liệu & sơ đồ Mermaid.
-- 📘 [**Giải Thích Nghiệp Vụ ERD (ERD_EXPLANATION_AND_COMPARISON.md)**](./docs/ERD_EXPLANATION_AND_COMPARISON.md) — Phân tích chi tiết luồng nghiệp vụ dữ liệu và tài chính.
-- ⚙️ [**35 Quy Tắc Nghiệp Vụ (BUSINESS_RULES.md)**](./docs/BUSINESS_RULES.md) — Toàn bộ ràng buộc logic hệ thống.
-- 🔄 [**Sơ Đồ Máy Trạng Thái (STATE_MACHINES.md)**](./docs/STATE_MACHINES.md) — Vòng đời của Phiên đấu giá và Đơn hàng.
-- 🗺️ [**Kế Hoạch Dự Án (PLAN.md)**](./docs/PLAN.md) — Lộ trình triển khai chi tiết.
+- 📖 [**Đặc tả Yêu Cầu Phần Mềm (SRS.md)**](./docs/SRS.md) — Yêu cầu chức năng, quy tắc nghiệp vụ & phi chức năng.
+- 🗄️ [**Thiết Kế Cơ Sở Dữ Liệu (ERD.md)**](./docs/ERD.md) — Sơ đồ Mermaid & danh mục 15 bảng chuẩn hóa (`V1`–`V4`).
+- 👥 [**Đặc Tả Ca Sử Dụng (USE_CASES.md)**](./docs/USE_CASES.md) & [**Sơ Đồ Tuần Tự (SEQUENCES.md)**](./docs/SEQUENCES.md).
+- ⚙️ [**Ma Trận Quy Tắc Nghiệp Vụ (BUSINESS_RULES.md)**](./docs/BUSINESS_RULES.md) & [**Quyết Định Kiến Trúc (DECISIONS.md)**](./docs/DECISIONS.md).
+- 🔄 [**Sơ Đồ Máy Trạng Thái (STATE_MACHINES.md)**](./docs/STATE_MACHINES.md) — Vòng đời Phiên đấu giá, Đơn hàng & Ví.
 
 ---
 

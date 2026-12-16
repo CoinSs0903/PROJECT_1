@@ -9,20 +9,23 @@
 ## 1. MÁY TRẠNG THÁI PHIÊN ĐẤU GIÁ (`AuctionStateMachine`)
 
 Vòng đời của một phiên đấu giá trong bảng `auctions` gồm các trạng thái:
-- `DRAFT`: Bản nháp chưa công bố.
-- `SCHEDULED`: Đã lên lịch, chờ đến giờ `start_time`.
+- `PENDING_APPROVAL`: Người bán vừa gửi yêu cầu mở phiên, chờ Admin kiểm duyệt mặt hàng và xếp khung giờ không trùng lịch.
+- `REJECTED`: Bị Admin từ chối kiểm duyệt kèm lý do (`rejection_reason`); người bán có thể cập nhật mặt hàng và gửi duyệt lại.
+- `SCHEDULED`: Đã được Admin phê duyệt và xếp lịch, chờ đến giờ `start_time`.
 - `ACTIVE`: Đang mở cho người dùng trả giá (phân nhánh logic `is_reserve_met = false/true`).
 - `ENDED_SOLD`: Kết thúc thành công (đã có người thắng thỏa mãn điều kiện giá).
 - `ENDED_UNSOLD`: Kết thúc không thành công (không có ai bid hoặc không đạt giá sàn).
-- `CANCELED`: Phiên bị người bán hủy (khi chưa có lượt bid nào) hoặc bị Admin cưỡng chế hủy.
+- `CANCELED`: Phiên bị người bán hủy (khi chưa có lượt bid nào) hoặc bị Admin đình chỉ.
 
 ### 1.1. Sơ đồ Mermaid `AuctionStateMachine`
 
 ```mermaid
 stateDiagram-v2
-    [*] --> DRAFT: Seller khởi tạo phiên
-    DRAFT --> SCHEDULED: Hẹn giờ mở phiên trong tương lai
-    DRAFT --> ACTIVE: Mở phiên ngay lập tức (start_time <= now)
+    [*] --> PENDING_APPROVAL: Seller đăng mặt hàng & gửi yêu cầu đấu giá
+    PENDING_APPROVAL --> SCHEDULED: Admin duyệt & xếp khung giờ tương lai
+    PENDING_APPROVAL --> ACTIVE: Admin duyệt mở phiên ngay
+    PENDING_APPROVAL --> REJECTED: Admin từ chối kèm lý do
+    REJECTED --> PENDING_APPROVAL: Seller sửa mặt hàng & gửi duyệt lại
     
     SCHEDULED --> ACTIVE: Scheduler quét đến giờ start_time
     SCHEDULED --> CANCELED: Seller hủy trước khi phiên bắt đầu

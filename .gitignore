@@ -53,6 +53,7 @@ Desktop.ini
 *.bak
 .env
 
-### Local Slides & Report Templates ###
-/*.pdf
-/*.docx
+### Local Study / Defense Docs, Slides & Report Files ###
+giai-thich-van-dap/
+*.pdf
+*.docx
