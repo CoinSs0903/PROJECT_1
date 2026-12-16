@@ -24,7 +24,6 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 
 @Service
 public class OrderService {
@@ -37,9 +36,21 @@ public class OrderService {
     private final UserService userService;
     private final NotificationFacade notificationFacade;
     private final AuditLogFacade auditLogFacade;
+    private com.auction.catalog.repository.ItemImageRepository itemImageRepository;
+    private com.auction.system.facade.SystemConfigFacade systemConfigFacade;
 
     public OrderService(OrderRepository orderRepository) {
         this(orderRepository, null, null, null, null, null, null, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setItemImageRepository(com.auction.catalog.repository.ItemImageRepository itemImageRepository) {
+        this.itemImageRepository = itemImageRepository;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setSystemConfigFacade(com.auction.system.facade.SystemConfigFacade systemConfigFacade) {
+        this.systemConfigFacade = systemConfigFacade;
     }
 
     @org.springframework.beans.factory.annotation.Autowired
@@ -70,11 +81,108 @@ public class OrderService {
         order.setSellerId(sellerId);
         order.setPurchaseType(purchaseType);
         order.setFinalPrice(finalPrice);
-        order.setShippingFee(shippingFee);
-        order.setTotalAmount(finalPrice + shippingFee);
+        order.setShippingFee(0L);
+        order.setShippingFeeConfirmed(false);
+        order.setTotalAmount(finalPrice);
+        if (userRepository != null && buyerId != null) {
+            userRepository.findById(buyerId).ifPresent(buyer -> {
+                if (buyer.getShippingAddress() != null && !buyer.getShippingAddress().isBlank()) {
+                    order.setShippingAddress(buyer.getShippingAddress().trim());
+                }
+            });
+        }
         order.setStatus(OrderStatus.AWAITING_PAYMENT);
-        order.setPaymentDeadline(LocalDateTime.now().plusHours(72));
-        return orderRepository.save(order);
+        int deadlineHours = (systemConfigFacade != null) ? systemConfigFacade.getPaymentDeadlineHours() : 72;
+        order.setPaymentDeadline(LocalDateTime.now().plusHours(deadlineHours));
+        Order saved = orderRepository.save(order);
+
+        if (userRepository != null && notificationFacade != null) {
+            for (User u : userRepository.findAll()) {
+                if (u.getRole() == com.auction.user.entity.UserRole.ROLE_ADMIN) {
+                    notificationFacade.sendNotification(
+                            u.getId(),
+                            "GENERAL",
+                            "Đơn hàng mới #" + saved.getId() + " chờ ấn định phí vận chuyển",
+                            "Phiên đấu giá #" + auctionId + " đã chốt người thắng (Giá hàng: " + MoneyUtil.formatVnd(finalPrice)
+                                    + "). Vui lòng ấn định Phí vận chuyển và thông báo cho Người bán & Người mua.",
+                            "/orders/" + saved.getId()
+                    );
+                }
+            }
+        }
+        return saved;
+    }
+
+    @Transactional
+    public Order updateShippingAddressByBuyer(Long orderId, Long buyerId, String shippingAddress) {
+        Order order = orderRepository.findByIdForUpdate(orderId)
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy đơn hàng: " + orderId));
+        if (!order.getBuyerId().equals(buyerId)) {
+            throw new IllegalArgumentException("Bạn không phải người mua của đơn hàng này.");
+        }
+        if (order.getStatus() != OrderStatus.AWAITING_PAYMENT) {
+            throw new IllegalStateException("Chỉ có thể cập nhật địa chỉ giao hàng trước khi thanh toán.");
+        }
+        if (shippingAddress == null || shippingAddress.trim().isBlank()) {
+            throw new IllegalArgumentException("Vui lòng nhập địa chỉ nhận hàng cụ thể.");
+        }
+        order.setShippingAddress(shippingAddress.trim());
+        Order saved = orderRepository.save(order);
+        if (auditLogFacade != null) {
+            auditLogFacade.log("ORDER_ADDRESS_UPDATED", buyerId, "Order", saved.getId(),
+                    "Người mua cập nhật địa chỉ nhận hàng: " + saved.getShippingAddress());
+        }
+        return saved;
+    }
+
+    @Transactional
+    public Order setShippingFeeByAdmin(Long orderId, Long adminId, long shippingFee) {
+        if (shippingFee < 0) {
+            throw new IllegalArgumentException("Phí vận chuyển không được âm.");
+        }
+        Order order = orderRepository.findByIdForUpdate(orderId)
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy đơn hàng: " + orderId));
+        if (order.getStatus() != OrderStatus.AWAITING_PAYMENT) {
+            throw new IllegalStateException("Chỉ có thể ấn định phí vận chuyển khi đơn hàng đang ở trạng thái chờ thanh toán.");
+        }
+
+        order.setShippingFee(shippingFee);
+        order.setTotalAmount(order.getFinalPrice() + shippingFee);
+        order.setShippingFeeConfirmed(true);
+        Order saved = orderRepository.save(order);
+
+        Auction auction = (auctionRepository != null) ? auctionRepository.findById(order.getAuctionId()).orElse(null) : null;
+        Item item = (auction != null && itemRepository != null) ? itemRepository.findById(auction.getItemId()).orElse(null) : null;
+        String itemTitle = (item != null) ? item.getTitle() : ("Phiên #" + order.getAuctionId());
+
+        if (notificationFacade != null) {
+            notificationFacade.sendNotification(
+                    order.getSellerId(),
+                    "ITEM_SOLD",
+                    "[Admin] Thông báo kết quả đấu giá & Phí vận chuyển đơn #" + saved.getId(),
+                    "Mặt hàng '" + itemTitle + "' đã có người thắng với giá " + MoneyUtil.formatVnd(saved.getFinalPrice())
+                            + ". Admin đã ấn định phí vận chuyển là " + MoneyUtil.formatVnd(shippingFee)
+                            + ". Khi người mua chuyển tổng tiền (" + MoneyUtil.formatVnd(saved.getTotalAmount())
+                            + ") cho Admin giữ bảo chứng, bạn sẽ được báo gửi hàng và nhận gộp cả tiền hàng cùng phí vận chuyển.",
+                    "/orders/" + saved.getId()
+            );
+
+            notificationFacade.sendNotification(
+                    order.getBuyerId(),
+                    "AUCTION_WON",
+                    "[Admin] Đã chốt phí vận chuyển đơn hàng #" + saved.getId(),
+                    "Admin đã xác nhận phí vận chuyển cho mặt hàng '" + itemTitle + "' là " + MoneyUtil.formatVnd(shippingFee)
+                            + ". Tổng số tiền bạn cần chuyển cho Admin bảo chứng là " + MoneyUtil.formatVnd(saved.getTotalAmount())
+                            + " (gồm Tiền hàng " + MoneyUtil.formatVnd(saved.getFinalPrice()) + " + Phí vận chuyển " + MoneyUtil.formatVnd(shippingFee) + ").",
+                    "/orders/" + saved.getId()
+            );
+        }
+
+        if (auditLogFacade != null) {
+            auditLogFacade.log("ADMIN_SET_SHIPPING_FEE", adminId, "Order", saved.getId(),
+                    "Admin ấn định phí vận chuyển " + shippingFee + " VNĐ cho đơn #" + saved.getId() + " (Tổng: " + saved.getTotalAmount() + ")");
+        }
+        return saved;
     }
 
     @Transactional
@@ -94,26 +202,46 @@ public class OrderService {
             throw new IllegalStateException("Đơn hàng đã quá hạn thanh toán.");
         }
 
+        if (!order.isShippingFeeConfirmed()) {
+            throw new IllegalStateException("Đơn hàng đang chờ Admin ấn định phí vận chuyển trước khi thanh toán.");
+        }
+
         if (shippingAddress == null || shippingAddress.trim().isBlank()) {
             throw new IllegalArgumentException("Vui lòng cung cấp địa chỉ nhận hàng.");
         }
 
-        // Deduct from buyer wallet using idempotency key
-        String idempotencyKey = "ORDER_PAY_" + order.getId() + "_" + UUID.randomUUID();
+        // Deduct (finalPrice + shippingFee) from buyer wallet into Admin Escrow custody
+        String idempotencyKey = "ORDER_PAY_" + order.getId();
         walletFacade.payOrder(buyerId, order.getId(), order.getTotalAmount(), idempotencyKey);
 
         order.setShippingAddress(shippingAddress.trim());
         order.setStatus(OrderStatus.PAID);
         Order updated = orderRepository.save(order);
 
-        // Notify seller to prepare shipment
-        notificationFacade.sendNotification(order.getSellerId(), "ORDER_PAID", "Đơn hàng đã thanh toán thành công",
-                "Đơn hàng #" + order.getId() + " đã được người mua thanh toán " + MoneyUtil.formatVnd(order.getTotalAmount())
-                        + ". Vui lòng chuẩn bị và gửi hàng theo địa chỉ: " + shippingAddress,
+        // Admin system notifies seller that buyer transferred item price + shipping fee to Admin
+        notificationFacade.sendNotification(order.getSellerId(), "ORDER_PAID",
+                "[Admin] Đã nhận tiền hàng + phí vận chuyển đơn #" + order.getId(),
+                "Người mua đã chuyển đủ " + MoneyUtil.formatVnd(order.getTotalAmount())
+                        + " (gồm Tiền hàng: " + MoneyUtil.formatVnd(order.getFinalPrice())
+                        + " + Phí vận chuyển: " + MoneyUtil.formatVnd(order.getShippingFee())
+                        + ") cho Admin giữ bảo chứng. Vui lòng gửi hàng tới địa chỉ: " + shippingAddress.trim()
+                        + " để nhận giải ngân gộp cả tiền hàng và tiền vận chuyển.",
                 "/orders/" + order.getId());
 
+        if (userRepository != null) {
+            for (User u : userRepository.findAll()) {
+                if (u.getRole() == com.auction.user.entity.UserRole.ROLE_ADMIN) {
+                    notificationFacade.sendNotification(u.getId(), "ORDER_PAID",
+                            "Đã nhận tiền bảo chứng đơn #" + order.getId(),
+                            "Người mua đã chuyển " + MoneyUtil.formatVnd(order.getTotalAmount())
+                                    + " (Tiền hàng + Phí vận chuyển) vào quỹ bảo chứng Admin.",
+                            "/orders/" + order.getId());
+                }
+            }
+        }
+
         auditLogFacade.log("ORDER_PAID", buyerId, "Order", order.getId(),
-                "Thanh toán đơn hàng thành công qua ví: " + order.getTotalAmount());
+                "Người mua chuyển tổng tiền (tiền hàng + phí ship) cho Admin bảo chứng: " + order.getTotalAmount());
 
         return updated;
     }
@@ -166,19 +294,38 @@ public class OrderService {
         order.setStatus(OrderStatus.COMPLETED);
         Order updated = orderRepository.save(order);
 
-        // Payout to seller (Day 23: 5% fee retained for platform, 95% to seller)
-        String idempotencyKey = "PAYOUT_" + order.getId() + "_" + UUID.randomUUID();
-        walletFacade.payoutSeller(order.getSellerId(), order.getId(), order.getFinalPrice(), 0.05, idempotencyKey);
+        // Payout to seller: dynamic fee % on finalPrice ONLY; seller receives (100% - fee%) finalPrice + 100% shippingFee
+        double feeRatio = (systemConfigFacade != null)
+                ? (systemConfigFacade.getPlatformFeePercent() / 100.0)
+                : 0.05;
+        int feePctDisplay = (systemConfigFacade != null) ? systemConfigFacade.getPlatformFeePercent() : 5;
+        long netItemAmount = order.getFinalPrice() - Math.round(order.getFinalPrice() * feeRatio);
+        long totalSellerPayout = netItemAmount + order.getShippingFee();
+        String idempotencyKey = "PAYOUT_" + order.getId();
+        walletFacade.payoutSeller(order.getSellerId(), order.getId(), order.getFinalPrice(), order.getShippingFee(), feeRatio, idempotencyKey);
 
-        notificationFacade.sendNotification(order.getSellerId(), "GENERAL", "Đơn hàng hoàn tất & Đã giải ngân",
-                "Người mua đã xác nhận nhận hàng đơn #" + order.getId()
-                        + ". Tiền bán hàng (sau khi trừ 5% phí sàn) đã được giải ngân vào ví của bạn.",
+        notificationFacade.sendNotification(order.getSellerId(), "GENERAL",
+                "[Admin] Đã chuyển tiền hàng + phí vận chuyển đơn #" + order.getId(),
+                "Đơn hàng #" + order.getId() + " đã hoàn tất! Admin đã chuyển vào ví của bạn tổng cộng "
+                        + MoneyUtil.formatVnd(totalSellerPayout)
+                        + " (gồm Tiền hàng sau phí sàn " + feePctDisplay + "%: " + MoneyUtil.formatVnd(netItemAmount)
+                        + " + Tiền vận chuyển nhận đủ: " + MoneyUtil.formatVnd(order.getShippingFee()) + ").",
                 "/wallet");
 
         auditLogFacade.log("ORDER_COMPLETED", buyerId, "Order", order.getId(),
-                "Người mua xác nhận nhận hàng thành công. Giải ngân đơn hàng #" + order.getId());
+                "Hoàn tất & Admin giải ngân gộp (tiền hàng + phí ship) cho người bán đơn #" + order.getId());
 
         return updated;
+    }
+
+    @Transactional
+    public Order adminReleasePayout(Long orderId, Long adminId) {
+        Order order = orderRepository.findByIdForUpdate(orderId)
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy đơn hàng: " + orderId));
+        if (order.getStatus() != OrderStatus.SHIPPED && order.getStatus() != OrderStatus.PAID) {
+            throw new IllegalStateException("Chỉ có thể giải ngân cho đơn hàng đã thanh toán / đang giao hàng.");
+        }
+        return confirmReceived(orderId, order.getBuyerId());
     }
 
     @Transactional
@@ -227,9 +374,10 @@ public class OrderService {
         Auction newAuction = new Auction();
         newAuction.setItemId(item.getId());
         newAuction.setStartingPrice(oldAuction.getStartingPrice());
-        newAuction.setStepPrice(oldAuction.getStepPrice());
+        newAuction.setStepPrice(MoneyUtil.calculateBidIncrement(oldAuction.getStartingPrice()));
         newAuction.setReservePrice(oldAuction.getReservePrice());
         newAuction.setBuyItNowPrice(oldAuction.getBuyItNowPrice());
+        newAuction.setShippingFee(oldAuction.getShippingFee());
         newAuction.setCurrentPrice(oldAuction.getStartingPrice());
         newAuction.setBidCount(0);
         newAuction.setReserveMet(false);
@@ -241,6 +389,46 @@ public class OrderService {
         auditLogFacade.log("AUCTION_RELISTED", sellerId, "Auction", saved.getId(),
                 "Người bán #" + sellerId + " mở bán lại món hàng #" + item.getId() + " từ phiên cũ #" + auctionId);
 
+        return saved;
+    }
+
+    @Transactional
+    public Auction relistAuctionForApproval(Long auctionId, Long sellerId) {
+        Auction oldAuction = auctionRepository.findById(auctionId)
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy phiên đấu giá: " + auctionId));
+
+        Item item = itemRepository.findById(oldAuction.getItemId())
+                .orElseThrow(() -> new IllegalStateException("Không tìm thấy sản phẩm"));
+
+        if (!item.getSellerId().equals(sellerId)) {
+            throw new IllegalArgumentException("Bạn không có quyền đăng lại sản phẩm này.");
+        }
+
+        Auction newAuction = new Auction();
+        newAuction.setItemId(item.getId());
+        newAuction.setStartingPrice(oldAuction.getStartingPrice());
+        newAuction.setStepPrice(MoneyUtil.calculateBidIncrement(oldAuction.getStartingPrice()));
+        newAuction.setReservePrice(oldAuction.getReservePrice());
+        newAuction.setBuyItNowPrice(oldAuction.getBuyItNowPrice());
+        newAuction.setShippingFee(oldAuction.getShippingFee());
+        newAuction.setCurrentPrice(oldAuction.getStartingPrice());
+        newAuction.setBidCount(0);
+        newAuction.setReserveMet(false);
+        newAuction.setStartTime(LocalDateTime.now());
+        newAuction.setEndTime(LocalDateTime.now().plusDays(1));
+        newAuction.setStatus(AuctionStatus.PENDING_APPROVAL);
+
+        Auction saved = auctionRepository.save(newAuction);
+        for (User u : userRepository.findAll()) {
+            if (u.getRole() == com.auction.user.entity.UserRole.ROLE_ADMIN) {
+                notificationFacade.sendNotification(u.getId(), "GENERAL",
+                        "Yêu cầu duyệt mở bán lại (Relist) #" + saved.getId(),
+                        "Mặt hàng '" + item.getTitle() + "' được gửi yêu cầu mở bán lại chờ Admin xếp lịch.",
+                        "/admin#pending");
+            }
+        }
+        auditLogFacade.log("AUCTION_RELIST_SUBMITTED", sellerId, "Auction", saved.getId(),
+                "Người bán #" + sellerId + " gửi yêu cầu duyệt mở bán lại món #" + item.getId());
         return saved;
     }
 
@@ -259,7 +447,13 @@ public class OrderService {
         dto.setAuctionId(order.getAuctionId());
         dto.setItemId(item != null ? item.getId() : null);
         dto.setItemTitle(item != null ? item.getTitle() : ("Phiên #" + order.getAuctionId()));
-        dto.setItemImageUrl(item != null ? item.getMainImageUrl() : null);
+        if (item != null) {
+            List<String> extraImgs = (itemImageRepository != null)
+                    ? itemImageRepository.findByItemIdOrderByDisplayOrderAsc(item.getId())
+                            .stream().map(com.auction.catalog.entity.ItemImage::getImageUrl).toList()
+                    : List.of();
+            dto.setItemImageUrl(com.auction.catalog.dto.ItemResponseDto.resolvePrimaryImage(item.getMainImageUrl(), extraImgs));
+        }
 
         dto.setBuyerId(order.getBuyerId());
         dto.setBuyerUsername(buyer != null ? buyer.getUsername() : "buyer");
@@ -269,8 +463,13 @@ public class OrderService {
         dto.setPurchaseType(order.getPurchaseType());
         dto.setFinalPrice(order.getFinalPrice());
         dto.setShippingFee(order.getShippingFee());
+        dto.setShippingFeeConfirmed(order.isShippingFeeConfirmed());
         dto.setTotalAmount(order.getTotalAmount());
-        dto.setShippingAddress(order.getShippingAddress());
+        String resolvedAddr = order.getShippingAddress();
+        if ((resolvedAddr == null || resolvedAddr.isBlank()) && buyer != null && buyer.getShippingAddress() != null) {
+            resolvedAddr = buyer.getShippingAddress();
+        }
+        dto.setShippingAddress(resolvedAddr);
         dto.setTrackingNumber(order.getTrackingNumber());
         dto.setStatus(order.getStatus());
         dto.setPaymentDeadline(order.getPaymentDeadline());
@@ -281,7 +480,10 @@ public class OrderService {
         dto.setBuyer(isBuyer);
         dto.setSeller(isSeller);
 
-        dto.setCanPay(isBuyer && order.getStatus() == OrderStatus.AWAITING_PAYMENT && LocalDateTime.now().isBefore(order.getPaymentDeadline()));
+        dto.setCanPay(isBuyer
+                && order.getStatus() == OrderStatus.AWAITING_PAYMENT
+                && order.isShippingFeeConfirmed()
+                && LocalDateTime.now().isBefore(order.getPaymentDeadline()));
         dto.setCanShip(isSeller && order.getStatus() == OrderStatus.PAID);
         dto.setCanConfirmReceived(isBuyer && order.getStatus() == OrderStatus.SHIPPED);
         dto.setCanReview(order.getStatus() == OrderStatus.COMPLETED);

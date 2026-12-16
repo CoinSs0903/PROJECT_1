@@ -9,7 +9,7 @@
         <div class="col-lg-9">
             <div class="card border-0 shadow-sm rounded-3 overflow-hidden">
                 <div class="card-header bg-primary text-white py-3">
-                    <h5 class="fw-bold mb-0"><i class="bi bi-hammer me-2"></i>Mở Phiên Đấu Giá Mới</h5>
+                    <h5 class="fw-bold mb-0"><i class="bi bi-send-check me-2"></i>Gửi Yêu Cầu Đăng Bài Đấu Giá (Chờ Admin Duyệt &amp; Xếp Lịch)</h5>
                 </div>
                 <div class="card-body p-4">
                     <!-- Item summary box -->
@@ -33,43 +33,33 @@
                                     <span class="input-group-text">₫</span>
                                 </div>
                                 <div class="text-danger small" th:if="${#fields.hasErrors('startingPrice')}" th:errors="*{startingPrice}"></div>
-                                <small class="text-muted">Mức giá mở màn phiên đấu giá (có thể từ 0 đ).</small>
                             </div>
 
                             <div class="col-md-6">
-                                <label class="form-label fw-semibold">Bước giá tối thiểu (VNĐ) <span class="text-danger">*</span></label>
-                                <div class="input-group">
-                                    <input type="number" th:field="*{stepPrice}" class="form-control" placeholder="10000" min="1000" step="1000" required>
-                                    <span class="input-group-text">₫</span>
-                                </div>
-                                <div class="text-danger small" th:if="${#fields.hasErrors('stepPrice')}" th:errors="*{stepPrice}"></div>
-                                <small class="text-muted">Mỗi lượt đặt giá sau phải cao hơn giá trước ít nhất mức này.</small>
+                                <label class="form-label fw-semibold">Bước giá tối thiểu theo quy định sàn</label>
+                                <input type="text" class="form-control bg-light" value="Tự động theo bậc (5k / 20k / 100k / 500k)" disabled readonly>
                             </div>
 
                             <div class="col-md-6">
                                 <label class="form-label fw-semibold">
                                     Giá sàn bí mật (Reserve Price)
-                                    <i class="bi bi-info-circle text-muted" data-bs-toggle="tooltip" title="Giá tối thiểu bạn đồng ý bán. Người mua sẽ không nhìn thấy con số này, chỉ biết đã đạt hay chưa."></i>
                                 </label>
                                 <div class="input-group">
                                     <input type="number" th:field="*{reservePrice}" class="form-control" placeholder="Để trống nếu không áp dụng" min="0" step="1000">
                                     <span class="input-group-text">₫</span>
                                 </div>
                                 <div class="text-danger small" th:if="${#fields.hasErrors('reservePrice')}" th:errors="*{reservePrice}"></div>
-                                <small class="text-muted">Chỉ bán nếu có người đặt giá đạt mức này trở lên.</small>
                             </div>
 
                             <div class="col-md-6">
                                 <label class="form-label fw-semibold">
                                     Giá mua ngay (Buy It Now)
-                                    <i class="bi bi-info-circle text-muted" data-bs-toggle="tooltip" title="Cho phép người mua chốt đơn lập tức và kết thúc phiên đấu giá. Sẽ tự động ẩn khi đạt giá sàn."></i>
                                 </label>
                                 <div class="input-group">
                                     <input type="number" th:field="*{buyItNowPrice}" class="form-control" placeholder="Để trống nếu không cho mua ngay" min="0" step="1000">
                                     <span class="input-group-text">₫</span>
                                 </div>
                                 <div class="text-danger small" th:if="${#fields.hasErrors('buyItNowPrice')}" th:errors="*{buyItNowPrice}"></div>
-                                <small class="text-muted">Phải cao hơn giá sàn và giá khởi điểm.</small>
                             </div>
 
                             <div class="col-md-6">
@@ -84,9 +74,15 @@
                             </div>
 
                             <div class="col-md-6">
-                                <label class="form-label fw-semibold">Thời gian bắt đầu (Tuỳ chọn)</label>
+                                <label class="form-label fw-semibold">Thời gian bắt đầu đề xuất (Tuỳ chọn)</label>
                                 <input type="datetime-local" th:field="*{startTime}" class="form-control">
-                                <small class="text-muted">Để trống để kích hoạt phiên đấu giá ngay lập tức.</small>
+                            </div>
+
+                            <div class="col-12">
+                                <div class="small text-muted">
+                                    <i class="bi bi-truck me-1 text-primary"></i>
+                                    <em>Lưu ý: Chi phí vận chuyển sẽ được Admin ấn định và thông báo sau khi phiên đấu giá có kết quả người thắng.</em>
+                                </div>
                             </div>
                         </div>
 
@@ -97,7 +93,7 @@
                                 <i class="bi bi-arrow-left me-1"></i> Huỷ Bỏ
                             </a>
                             <button type="submit" class="btn btn-primary fw-bold px-4">
-                                <i class="bi bi-check2-circle me-1"></i> Bắt Đầu Đấu Giá
+                                <i class="bi bi-send-check-fill me-1"></i> Gửi Admin Kiểm Duyệt &amp; Xếp Lịch
                             </button>
                         </div>
                     </form>

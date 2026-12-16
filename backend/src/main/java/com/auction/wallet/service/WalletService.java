@@ -157,19 +157,27 @@ public class WalletService implements WalletFacade {
         tx.setReferenceType("ORDER");
         tx.setReferenceId(orderId);
         tx.setIdempotencyKey(idempotencyKey);
-        tx.setDescription("Thanh toán tiền hàng cho đơn hàng #" + orderId);
+        tx.setDescription("Chuyển tiền hàng + phí vận chuyển đơn #" + orderId + " cho Admin giữ bảo chứng");
         transactionRepository.save(tx);
     }
 
     @Override
     @Transactional
     public void payoutSeller(Long sellerId, Long orderId, long finalPrice, double feePercent, String idempotencyKey) {
-        if (transactionRepository.existsByIdempotencyKey(idempotencyKey)) {
+        payoutSeller(sellerId, orderId, finalPrice, 0L, feePercent, idempotencyKey);
+    }
+
+    @Override
+    @Transactional
+    public void payoutSeller(Long sellerId, Long orderId, long finalPrice, long shippingFee, double feePercent, String idempotencyKey) {
+        if (transactionRepository.existsByIdempotencyKey(idempotencyKey + "_payout")) {
             return;
         }
 
-        long feeAmount = Math.round(finalPrice * (feePercent / 100.0));
-        long sellerAmount = finalPrice - feeAmount;
+        double normalizedPercent = (feePercent <= 1.0) ? (feePercent * 100.0) : feePercent;
+        long feeAmount = Math.round(finalPrice * (normalizedPercent / 100.0));
+        long cleanShipping = Math.max(0L, shippingFee);
+        long sellerAmount = (finalPrice - feeAmount) + cleanShipping;
 
         // 1. Cộng phí sàn vào SYSTEM_REVENUE
         getOrCreateSystemRevenueWallet();
@@ -189,7 +197,7 @@ public class WalletService implements WalletFacade {
         sysTx.setReferenceType("ORDER");
         sysTx.setReferenceId(orderId);
         sysTx.setIdempotencyKey(idempotencyKey + "_fee");
-        sysTx.setDescription("Thu phí sàn " + feePercent + "% từ đơn hàng #" + orderId);
+        sysTx.setDescription("Thu phí sàn " + normalizedPercent + "% từ đơn hàng #" + orderId);
         transactionRepository.save(sysTx);
 
         // 2. Cộng tiền bán hàng cho Seller
@@ -210,7 +218,7 @@ public class WalletService implements WalletFacade {
         sellerTx.setReferenceType("ORDER");
         sellerTx.setReferenceId(orderId);
         sellerTx.setIdempotencyKey(idempotencyKey + "_payout");
-        sellerTx.setDescription("Nhận tiền bán hàng đơn #" + orderId + " (Đã khấu trừ phí sàn " + feePercent + "%)");
+        sellerTx.setDescription("Nhận tiền đơn #" + orderId + " (Đã trừ phí sàn " + normalizedPercent + "% trên giá hàng, cộng đủ phí vận chuyển " + cleanShipping + " VNĐ)");
         transactionRepository.save(sellerTx);
     }
 
@@ -245,8 +253,9 @@ public class WalletService implements WalletFacade {
 
     @Transactional(readOnly = true)
     public List<Transaction> getTransactions(Long userId) {
-        Wallet wallet = getOrCreateUserWallet(userId);
-        return transactionRepository.findByWalletIdOrderByCreatedAtDesc(wallet.getId());
+        return walletRepository.findByUserId(userId)
+                .map(w -> transactionRepository.findByWalletIdOrderByCreatedAtDesc(w.getId()))
+                .orElseGet(List::of);
     }
 }
 

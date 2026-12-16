@@ -25,20 +25,28 @@ public class AuctionDetailDto {
     private long stepPrice;
     private long currentPrice;
     private Long buyItNowPrice;
+    private long shippingFee;
     private boolean isReserveMet;
     private int bidCount;
     private String highestBidderMasked;
     private LocalDateTime startTime;
     private LocalDateTime endTime;
     private AuctionStatus status;
+    private String rejectionReason;
 
     private boolean buyItNowAvailable;
     private boolean canCancel;
     private boolean userIsSeller;
     private boolean userIsHighestBidder;
+    private Long userMaxProxyBid;
+    private boolean canRetractBid;
+    private Long linkedOrderId;
     private List<BidHistoryDto> bidHistory = new ArrayList<>();
 
     public AuctionDetailDto() {}
+
+    public long getShippingFee() { return shippingFee; }
+    public void setShippingFee(long shippingFee) { this.shippingFee = shippingFee; }
 
     public Long getId() {
         return id;
@@ -208,6 +216,14 @@ public class AuctionDetailDto {
         this.status = status;
     }
 
+    public String getRejectionReason() {
+        return rejectionReason;
+    }
+
+    public void setRejectionReason(String rejectionReason) {
+        this.rejectionReason = rejectionReason;
+    }
+
     public boolean isBuyItNowAvailable() {
         return buyItNowAvailable;
     }
@@ -246,6 +262,30 @@ public class AuctionDetailDto {
 
     public void setBidHistory(List<BidHistoryDto> bidHistory) {
         this.bidHistory = bidHistory;
+    }
+
+    public Long getUserMaxProxyBid() {
+        return userMaxProxyBid;
+    }
+
+    public void setUserMaxProxyBid(Long userMaxProxyBid) {
+        this.userMaxProxyBid = userMaxProxyBid;
+    }
+
+    public boolean isCanRetractBid() {
+        return canRetractBid;
+    }
+
+    public void setCanRetractBid(boolean canRetractBid) {
+        this.canRetractBid = canRetractBid;
+    }
+
+    public Long getLinkedOrderId() {
+        return linkedOrderId;
+    }
+
+    public void setLinkedOrderId(Long linkedOrderId) {
+        this.linkedOrderId = linkedOrderId;
     }
 }
 

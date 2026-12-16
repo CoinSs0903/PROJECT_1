@@ -6,12 +6,12 @@
 <body>
 <div th:fragment="content" class="row justify-content-center py-3">
     <div class="col-md-8">
-        <div class="card shadow-sm border-0 rounded-3">
+        <div class="card">
             <div class="card-header bg-white py-3 border-bottom">
                 <h5 class="fw-bold mb-0 text-primary"><i class="bi bi-plus-square-fill me-2"></i>Đăng Món Hàng Mới</h5>
             </div>
             <div class="card-body p-4">
-                <form th:action="@{/items}" th:object="${itemRequest}" method="post">
+                <form id="createItemForm" th:action="@{/items}" th:object="${itemRequest}" method="post" enctype="multipart/form-data">
                     <div class="row g-3">
                         <div class="col-md-12">
                             <label class="form-label fw-semibold">Tên món hàng / Tiêu đề <span class="text-danger">*</span></label>
@@ -31,38 +31,238 @@
                         <div class="col-md-6">
                             <label class="form-label fw-semibold">Tình trạng sản phẩm <span class="text-danger">*</span></label>
                             <select class="form-select" th:field="*{itemCondition}" required>
-                                <option th:each="cond : ${T(com.auction.catalog.entity.ItemCondition).values()}" 
-                                        th:value="${cond}" 
+                                <option th:each="cond : ${T(com.auction.catalog.entity.ItemCondition).values()}"
+                                        th:value="${cond}"
                                         th:text="${cond.displayName}">USED</option>
                             </select>
                         </div>
 
+                        <!-- Unified Multi-Image Upload: First Image = Primary Display Image -->
                         <div class="col-md-12">
-                            <label class="form-label fw-semibold">Đường dẫn ảnh chính (URL ảnh) <span class="text-danger">*</span></label>
-                            <div class="input-group">
-                                <span class="input-group-text"><i class="bi bi-image"></i></span>
-                                <input type="url" class="form-control" th:field="*{mainImageUrl}" placeholder="https://example.com/item-image.jpg">
+                            <label for="itemImageFiles" class="form-label fw-semibold">
+                                <i class="bi bi-camera-fill text-primary me-1"></i> Tải ảnh sản phẩm từ máy tính <span class="text-danger">*</span>
+                            </label>
+                            <input type="file" class="form-control" id="itemImageFiles" name="imageFiles" accept="image/*" multiple>
+
+                            <div id="uploadStatusMsg" class="small mt-2 d-none"></div>
+
+                            <!-- Gallery Preview of Uploaded Server URLs -->
+                            <div id="uploadedGalleryWrap" class="row g-2 mt-2 d-none"></div>
+
+                            <!-- Hidden inputs bound to CreateItemRequest (mainImageUrl = first image, additionalImageUrls = rest) -->
+                            <input type="hidden" id="mainImageUrlHidden" th:field="*{mainImageUrl}">
+                            <div id="additionalUrlsContainer"></div>
+                        </div>
+
+                        <div class="col-md-12">
+                            <label for="manualUrlInput" class="form-label fw-semibold small text-muted">Hoặc dán đường dẫn ảnh trực tuyến (URL - tùy chọn nếu không tải file từ máy)</label>
+                            <div class="input-group input-group-sm">
+                                <span class="input-group-text"><i class="bi bi-link-45deg"></i></span>
+                                <input type="text" class="form-control" id="manualUrlInput" placeholder="https://example.com/item-image.jpg">
+                                <button type="button" class="btn btn-outline-secondary" id="addManualUrlBtn">Thêm URL</button>
                             </div>
-                            <small class="text-muted">Nhập liên kết ảnh trực tiếp để hiển thị trên giao diện phiên đấu giá.</small>
                         </div>
 
                         <div class="col-md-12">
                             <label class="form-label fw-semibold">Mô tả chi tiết sản phẩm</label>
-                            <textarea class="form-control" rows="5" th:field="*{description}" placeholder="Mô tả chi tiết về xuất xứ, ngoại hình, bảo hành, các phụ kiện đi kèm..."></textarea>
+                            <textarea class="form-control" rows="4" th:field="*{description}" placeholder="Mô tả chi tiết về xuất xứ, ngoại hình, bảo hành, các phụ kiện đi kèm..."></textarea>
+                        </div>
+
+                        <!-- Tích hợp thiết lập thông số đấu giá & gửi thẳng sang Admin kiểm duyệt -->
+                        <div class="col-md-12">
+                            <div class="border p-3 bg-light">
+                                <input type="hidden" name="submitForAuction" value="true">
+                                <div class="fw-bold text-primary mb-3">
+                                    <i class="bi bi-shield-check me-1"></i> Thông Số Đấu Giá (Gửi Admin Kiểm Duyệt &amp; Xếp Lịch)
+                                </div>
+
+                                <div id="auctionParamsSection" class="row g-3">
+                                    <div class="col-md-6">
+                                        <label class="form-label small fw-semibold">Giá khởi điểm (VNĐ) <span class="text-danger">*</span></label>
+                                        <div class="input-group input-group-sm">
+                                            <input type="number" name="startingPrice" class="form-control" value="100000" min="0" step="1000">
+                                            <span class="input-group-text">₫</span>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label small fw-semibold">Bước giá tối thiểu</label>
+                                        <input type="text" class="form-control form-control-sm bg-light" value="Tự động theo bậc (5k / 20k / 100k / 500k)" disabled readonly>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label small fw-semibold">Giá sàn ẩn (Tùy chọn)</label>
+                                        <input type="number" name="reservePrice" class="form-control form-control-sm" min="0" step="1000" placeholder="Không bắt buộc">
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label small fw-semibold">Giá mua ngay (Tùy chọn)</label>
+                                        <input type="number" name="buyItNowPrice" class="form-control form-control-sm" min="0" step="1000" placeholder="Cao hơn giá sàn">
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label small fw-semibold">Thời lượng đề xuất</label>
+                                        <select name="durationDays" class="form-select form-select-sm">
+                                            <option value="1">1 ngày (24 giờ)</option>
+                                            <option value="3" selected>3 ngày</option>
+                                            <option value="5">5 ngày</option>
+                                            <option value="7">7 ngày</option>
+                                        </select>
+                                    </div>
+                                    <div class="col-12">
+                                        <div class="small text-muted">
+                                            <i class="bi bi-truck me-1 text-primary"></i>
+                                            <em>Lưu ý: Chi phí vận chuyển sẽ do Admin ấn định và thông báo sau khi phiên đấu giá kết thúc có người thắng (người mua chuyển gộp tiền hàng + phí vận chuyển qua Admin bảo chứng).</em>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                     </div>
 
                     <div class="d-flex justify-content-end gap-2 mt-4">
                         <a th:href="@{/items}" class="btn btn-outline-secondary">Hủy bỏ</a>
-                        <button type="submit" class="btn btn-primary fw-bold px-4">
-                            <i class="bi bi-check2-circle me-1"></i> Lưu Món Hàng
+                        <button type="submit" id="submitItemBtn" class="btn btn-primary fw-bold px-4">
+                            <i class="bi bi-send-check-fill me-1"></i> Lưu Mặt Hàng &amp; Gửi Kiểm Duyệt
                         </button>
                     </div>
                 </form>
             </div>
         </div>
     </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            const fileInput = document.getElementById('itemImageFiles');
+            const statusMsg = document.getElementById('uploadStatusMsg');
+            const galleryWrap = document.getElementById('uploadedGalleryWrap');
+            const mainHidden = document.getElementById('mainImageUrlHidden');
+            const extraContainer = document.getElementById('additionalUrlsContainer');
+            const submitBtn = document.getElementById('submitItemBtn');
+            const manualInput = document.getElementById('manualUrlInput');
+            const addManualBtn = document.getElementById('addManualUrlBtn');
+
+            let imageUrls = [];
+            if (mainHidden && mainHidden.value && mainHidden.value.trim() !== '') {
+                imageUrls.push(mainHidden.value.trim());
+            }
+
+            function syncHiddenFieldsAndRender() {
+                // Tấm ảnh đầu tiên (index 0) luôn là mainImageUrl
+                mainHidden.value = imageUrls.length > 0 ? imageUrls[0] : '';
+                extraContainer.innerHTML = '';
+                for (let i = 1; i < imageUrls.length; i++) {
+                    const inp = document.createElement('input');
+                    inp.type = 'hidden';
+                    inp.name = 'additionalImageUrls';
+                    inp.value = imageUrls[i];
+                    extraContainer.appendChild(inp);
+                }
+
+                galleryWrap.innerHTML = '';
+                if (imageUrls.length === 0) {
+                    galleryWrap.classList.add('d-none');
+                    return;
+                }
+                galleryWrap.classList.remove('d-none');
+
+                imageUrls.forEach((url, idx) => {
+                    const col = document.createElement('div');
+                    col.className = 'col-6 col-sm-4 col-md-3';
+
+                    const box = document.createElement('div');
+                    box.className = 'border p-1 bg-white position-relative h-100 ' + (idx === 0 ? 'border-success border-2' : '');
+
+                    const badge = document.createElement('span');
+                    badge.className = 'badge position-absolute top-0 start-0 m-1 ' + (idx === 0 ? 'bg-success' : 'bg-secondary');
+                    badge.innerText = idx === 0 ? 'Ảnh 1 • Đại diện' : ('Ảnh ' + (idx + 1));
+
+                    const removeBtn = document.createElement('button');
+                    removeBtn.type = 'button';
+                    removeBtn.className = 'btn btn-danger btn-sm position-absolute top-0 end-0 m-1 py-0 px-1';
+                    removeBtn.innerHTML = '&times;';
+                    removeBtn.title = 'Xóa ảnh này';
+                    removeBtn.addEventListener('click', function (ev) {
+                        ev.stopPropagation();
+                        imageUrls.splice(idx, 1);
+                        syncHiddenFieldsAndRender();
+                    });
+
+                    const img = document.createElement('img');
+                    img.src = url;
+                    img.alt = 'Ảnh ' + (idx + 1);
+                    img.style.width = '100%';
+                    img.style.height = '120px';
+                    img.style.objectFit = 'cover';
+                    img.style.cursor = idx === 0 ? 'default' : 'pointer';
+                    if (idx > 0) {
+                        img.title = 'Bấm để đưa lên làm Ảnh 1 (Ảnh đại diện)';
+                        img.addEventListener('click', function () {
+                            const chosen = imageUrls.splice(idx, 1)[0];
+                            imageUrls.unshift(chosen);
+                            syncHiddenFieldsAndRender();
+                        });
+                    }
+
+                    box.appendChild(img);
+                    box.appendChild(badge);
+                    box.appendChild(removeBtn);
+                    col.appendChild(box);
+                    galleryWrap.appendChild(col);
+                });
+            }
+
+            function showStatus(text, isError) {
+                statusMsg.innerText = text;
+                statusMsg.className = 'small mt-2 fw-semibold ' + (isError ? 'text-danger' : 'text-success');
+                statusMsg.classList.remove('d-none');
+            }
+
+            if (fileInput) {
+                fileInput.addEventListener('change', async function () {
+                    if (!this.files || this.files.length === 0) return;
+
+                    const formData = new FormData();
+                    Array.from(this.files).forEach(f => formData.append('files', f));
+
+                    submitBtn.disabled = true;
+                    showStatus('Đang tải ' + this.files.length + ' ảnh lên máy chủ...', false);
+
+                    try {
+                        const res = await fetch('/api/uploads/images', {
+                            method: 'POST',
+                            body: formData,
+                            credentials: 'same-origin'
+                        });
+                        if (!res.ok) {
+                            throw new Error('Máy chủ chưa nhận API upload (HTTP ' + res.status + '). Hãy khởi động lại start-web.bat / run_all.bat!');
+                        }
+                        const payload = await res.json();
+                        if (!payload || !payload.success || !Array.isArray(payload.data)) {
+                            throw new Error((payload && payload.message) ? payload.message : 'Tải ảnh thất bại.');
+                        }
+                        imageUrls = imageUrls.concat(payload.data);
+                        // Clear raw file input so form submit uses the already-uploaded clean URLs
+                        fileInput.value = '';
+                        syncHiddenFieldsAndRender();
+                        showStatus('Đã tải ảnh lên thành công! Tấm ảnh đầu tiên sẽ hiển thị làm ảnh đại diện.', false);
+                    } catch (err) {
+                        showStatus('Cảnh báo: ' + err.message, true);
+                    } finally {
+                        submitBtn.disabled = false;
+                    }
+                });
+            }
+
+            if (addManualBtn && manualInput) {
+                addManualBtn.addEventListener('click', function () {
+                    const val = manualInput.value.trim();
+                    if (!val) return;
+                    imageUrls.push(val);
+                    manualInput.value = '';
+                    syncHiddenFieldsAndRender();
+                });
+            }
+
+            syncHiddenFieldsAndRender();
+        });
+    </script>
 </div>
 </body>
 </html>
-

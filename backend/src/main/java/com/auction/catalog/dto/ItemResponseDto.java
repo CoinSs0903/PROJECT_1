@@ -20,6 +20,22 @@ public class ItemResponseDto {
 
     public ItemResponseDto() {}
 
+    private static final String DEFAULT_WATCH_PLACEHOLDER =
+            "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600&auto=format&fit=crop&q=60";
+
+    public static String resolvePrimaryImage(String mainImageUrl, List<String> imageUrls) {
+        boolean hasMain = mainImageUrl != null && !mainImageUrl.isBlank();
+        boolean isPlaceholder = hasMain && DEFAULT_WATCH_PLACEHOLDER.equals(mainImageUrl.trim());
+        if ((!hasMain || isPlaceholder) && imageUrls != null && !imageUrls.isEmpty()) {
+            for (String url : imageUrls) {
+                if (url != null && !url.isBlank()) {
+                    return url;
+                }
+            }
+        }
+        return hasMain ? mainImageUrl : DEFAULT_WATCH_PLACEHOLDER;
+    }
+
     public static ItemResponseDto fromEntity(Item item, String categoryName, List<String> imageUrls) {
         ItemResponseDto dto = new ItemResponseDto();
         dto.setId(item.getId());
@@ -29,7 +45,7 @@ public class ItemResponseDto {
         dto.setTitle(item.getTitle());
         dto.setDescription(item.getDescription());
         dto.setItemCondition(item.getItemCondition());
-        dto.setMainImageUrl(item.getMainImageUrl());
+        dto.setMainImageUrl(resolvePrimaryImage(item.getMainImageUrl(), imageUrls));
         dto.setImageUrls(imageUrls);
         dto.setCreatedAt(item.getCreatedAt());
         return dto;

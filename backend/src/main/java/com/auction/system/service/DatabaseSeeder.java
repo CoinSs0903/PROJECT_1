@@ -44,6 +44,7 @@ public class DatabaseSeeder {
     private final OrderRepository orderRepository;
     private final PasswordEncoder passwordEncoder;
     private final ProxyBiddingService proxyBiddingService;
+    private final com.auction.catalog.service.CatalogService catalogService;
 
     public DatabaseSeeder(
             UserRepository userRepository,
@@ -53,7 +54,8 @@ public class DatabaseSeeder {
             AuctionRepository auctionRepository,
             OrderRepository orderRepository,
             PasswordEncoder passwordEncoder,
-            ProxyBiddingService proxyBiddingService) {
+            ProxyBiddingService proxyBiddingService,
+            com.auction.catalog.service.CatalogService catalogService) {
         this.userRepository = userRepository;
         this.walletRepository = walletRepository;
         this.categoryRepository = categoryRepository;
@@ -62,11 +64,14 @@ public class DatabaseSeeder {
         this.orderRepository = orderRepository;
         this.passwordEncoder = passwordEncoder;
         this.proxyBiddingService = proxyBiddingService;
+        this.catalogService = catalogService;
     }
 
     @EventListener(ApplicationReadyEvent.class)
+    @org.springframework.core.annotation.Order(2)
     @Transactional
     public void seedDemoDataIfEmpty() {
+        catalogService.initSampleCategoriesIfEmpty();
         // Ensure SYSTEM_REVENUE wallet exists
         if (walletRepository.findByWalletType(WalletType.SYSTEM_REVENUE).isEmpty()) {
             Wallet sysWallet = new Wallet();
@@ -159,12 +164,21 @@ public class DatabaseSeeder {
             demoOrder.setPurchaseType(PurchaseType.AUCTION_WIN);
             demoOrder.setFinalPrice(4_500_000L);
             demoOrder.setShippingFee(0L);
+            demoOrder.setShippingFeeConfirmed(false);
             demoOrder.setTotalAmount(4_500_000L);
             demoOrder.setStatus(OrderStatus.AWAITING_PAYMENT);
             demoOrder.setPaymentDeadline(LocalDateTime.now().plusHours(48));
             orderRepository.save(demoOrder);
 
-            log.info("Đã nạp dữ liệu demo phong phú: 6 món hàng, 5 phiên đấu giá, người dùng mẫu.");
+            // Create 1 PENDING_APPROVAL demo auction so Admin can demo inspection & non-overlapping scheduling immediately
+            Item itemPending = createItem(s2.getId(), catElectronics, "Bàn Phím Cơ Custom Keychron Q1 Pro Nhôm CNC",
+                    "Fullbox, switch K Pro Banana, kết nối Bluetooth 5.1 & Type-C, mới 99%.",
+                    ItemCondition.LIKE_NEW, "https://images.unsplash.com/photo-1595225476474-87563907a212?w=600&auto=format&fit=crop&q=60");
+            Auction aPending = createAuction(itemPending.getId(), 2_500_000L, 100_000L, 3_200_000L, 4_200_000L, 2);
+            aPending.setStatus(AuctionStatus.PENDING_APPROVAL);
+            auctionRepository.save(aPending);
+
+            log.info("Đã nạp dữ liệu demo phong phú: 7 món hàng, 7 phiên đấu giá (gồm 1 phiên chờ Admin duyệt), người dùng mẫu.");
         }
     }
 
@@ -208,6 +222,7 @@ public class DatabaseSeeder {
         a.setStepPrice(stepPrice);
         a.setReservePrice(reservePrice);
         a.setBuyItNowPrice(buyItNowPrice);
+        a.setShippingFee(0L);
         a.setCurrentPrice(startPrice);
         a.setBidCount(0);
         a.setReserveMet(false);

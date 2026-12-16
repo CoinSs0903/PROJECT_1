@@ -39,6 +39,7 @@ public class AuctionController {
                        Model model) {
         List<AuctionResponseDto> auctions = auctionService.searchAuctions(keyword, categoryId, minPrice, maxPrice, sortBy);
         model.addAttribute("auctions", auctions);
+        model.addAttribute("scheduledAuctions", auctionService.getScheduledAuctions());
         model.addAttribute("categories", catalogService.getAllCategories());
         model.addAttribute("keyword", keyword);
         model.addAttribute("categoryId", categoryId);
@@ -57,6 +58,7 @@ public class AuctionController {
                                Model model) {
         List<AuctionResponseDto> auctions = auctionService.searchAuctions(keyword, categoryId, minPrice, maxPrice, sortBy);
         model.addAttribute("auctions", auctions);
+        model.addAttribute("scheduledAuctions", auctionService.getScheduledAuctions());
         model.addAttribute("categories", catalogService.getAllCategories());
         model.addAttribute("keyword", keyword);
         model.addAttribute("categoryId", categoryId);
@@ -114,8 +116,9 @@ public class AuctionController {
             return "auction/create";
         }
         try {
-            Auction created = auctionService.createAuction(userDetails.getId(), request);
-            redirectAttributes.addFlashAttribute("successMessage", "Phiên đấu giá đã được tạo thành công!");
+            Auction created = auctionService.submitAuctionForApproval(userDetails.getId(), request);
+            redirectAttributes.addFlashAttribute("successMessage",
+                    "Đã gửi yêu cầu mở phiên đấu giá sang cho Admin! Admin sẽ kiểm duyệt mặt hàng và xếp lịch đấu giá không trùng giờ.");
             return "redirect:/auctions/" + created.getId();
         } catch (Exception e) {
             ItemResponseDto item = catalogService.getItemDetail(request.getItemId());
@@ -134,8 +137,8 @@ public class AuctionController {
         }
         try {
             Order order = auctionService.executeBuyItNow(id, userDetails.getId());
-            redirectAttributes.addFlashAttribute("successMessage", "Mua ngay thành công! Vui lòng hoàn tất đơn hàng #" + order.getId());
-            return "redirect:/auctions/" + id;
+            redirectAttributes.addFlashAttribute("successMessage", "Mua ngay thành công! Vui lòng hoàn tất thanh toán đơn hàng #" + order.getId());
+            return "redirect:/orders/" + order.getId();
         } catch (Exception e) {
             redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
             return "redirect:/auctions/" + id;

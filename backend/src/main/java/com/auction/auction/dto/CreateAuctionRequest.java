@@ -14,12 +14,14 @@ public class CreateAuctionRequest {
     @Min(value = 0, message = "Starting price must be >= 0")
     private long startingPrice;
 
-    @Min(value = 1000, message = "Step price must be at least 1,000 VND")
     private long stepPrice;
 
     private Long reservePrice;
 
     private Long buyItNowPrice;
+
+    @Min(value = 0, message = "Shipping fee must be >= 0")
+    private long shippingFee = 0L;
 
     @Min(value = 1, message = "Duration must be at least 1 day")
     private int durationDays = 3;
@@ -68,6 +70,9 @@ public class CreateAuctionRequest {
     public void setBuyItNowPrice(Long buyItNowPrice) {
         this.buyItNowPrice = buyItNowPrice;
     }
+
+    public long getShippingFee() { return shippingFee; }
+    public void setShippingFee(long shippingFee) { this.shippingFee = shippingFee; }
 
     public int getDurationDays() {
         return durationDays;

@@ -51,10 +51,32 @@ public class OrderController {
             return "redirect:/login";
         }
         OrderResponseDto order = orderService.getOrderDetail(id, userDetails.getId());
+        boolean isAdmin = userDetails.getAuthorities().stream().anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
+        if (!order.isBuyer() && !order.isSeller() && !isAdmin) {
+            return "redirect:/orders";
+        }
         long walletBalance = walletFacade.getAvailableBalance(userDetails.getId());
         model.addAttribute("order", order);
         model.addAttribute("walletBalance", walletBalance);
         return "order/detail";
+    }
+
+    @PostMapping("/orders/{id}/address")
+    public String updateAddress(@PathVariable("id") Long id,
+                                @AuthenticationPrincipal CustomUserDetails userDetails,
+                                @RequestParam("shippingAddress") String shippingAddress,
+                                RedirectAttributes redirectAttributes) {
+        if (userDetails == null) {
+            return "redirect:/login";
+        }
+        try {
+            orderService.updateShippingAddressByBuyer(id, userDetails.getId(), shippingAddress);
+            redirectAttributes.addFlashAttribute("successMessage",
+                    "Đã lưu địa chỉ nhận hàng! Admin sẽ dựa vào thông tin đơn để xác nhận phí vận chuyển.");
+        } catch (Exception e) {
+            redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
+        }
+        return "redirect:/orders/" + id;
     }
 
     @PostMapping("/orders/{id}/pay")
@@ -67,7 +89,8 @@ public class OrderController {
         }
         try {
             orderService.checkoutAndPay(id, userDetails.getId(), shippingAddress);
-            redirectAttributes.addFlashAttribute("successMessage", "Thanh toán đơn hàng thành công qua Ví bảo chứng!");
+            redirectAttributes.addFlashAttribute("successMessage",
+                    "Đã chuyển tổng tiền (Tiền hàng + Phí vận chuyển) cho Admin giữ bảo chứng! Admin đã thông báo cho người bán giao hàng.");
         } catch (Exception e) {
             redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
         }
@@ -115,8 +138,8 @@ public class OrderController {
             return "redirect:/login";
         }
         try {
-            Auction newAuction = orderService.relistAuction(auctionId, userDetails.getId());
-            redirectAttributes.addFlashAttribute("successMessage", "Đã mở bán lại (Relist) phiên đấu giá thành công!");
+            Auction newAuction = orderService.relistAuctionForApproval(auctionId, userDetails.getId());
+            redirectAttributes.addFlashAttribute("successMessage", "Đã gửi yêu cầu mở bán lại (Relist) sang Admin để kiểm duyệt và xếp lịch!");
             return "redirect:/auctions/" + newAuction.getId();
         } catch (Exception e) {
             redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());

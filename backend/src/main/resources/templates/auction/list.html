@@ -95,30 +95,70 @@
             </div>
         </div>
     </div>
-</div>
 
-<script>
-document.addEventListener("DOMContentLoaded", function() {
-    function updateCountdowns() {
-        const now = new Date().getTime();
-        document.querySelectorAll(".countdown-item").forEach(function(el) {
-            const endStr = el.getAttribute("data-endtime");
-            if (!endStr) return;
-            const diff = new Date(endStr).getTime() - now;
-            const textEl = el.querySelector(".timer-text");
-            if (diff <= 0) {
-                textEl.innerText = "Hết giờ";
-            } else {
-                const hours = Math.floor(diff / (1000 * 60 * 60));
-                const mins = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
-                textEl.innerText = hours + "h " + mins + "m";
-            }
-        });
-    }
-    updateCountdowns();
-    setInterval(updateCountdowns, 10000);
-});
-</script>
+    <!-- Scheduled Upcoming Auctions -->
+    <div th:if="${scheduledAuctions != null and !#lists.isEmpty(scheduledAuctions)}" class="mt-5">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h4 class="fw-bold mb-0">
+                <i class="bi bi-calendar-event text-primary me-2"></i>Phiên Sắp Mở (Đã Được Admin Xếp Lịch)
+                <span class="badge bg-info text-dark fs-6 align-middle" th:text="${#lists.size(scheduledAuctions)}">0</span>
+            </h4>
+        </div>
+        <div class="row g-4">
+            <div class="col-md-6 col-lg-4 col-xl-3" th:each="sa : ${scheduledAuctions}">
+                <div class="card h-100 border-0 shadow-sm auction-card overflow-hidden">
+                    <div class="position-relative">
+                        <img th:src="${sa.itemImageUrl}" class="card-img-top" style="height: 180px; object-fit: cover;" alt="Ảnh sản phẩm">
+                        <span class="position-absolute top-0 start-0 m-2 badge bg-info text-dark">
+                            <i class="bi bi-clock-history me-1"></i>SẮP MỞ
+                        </span>
+                    </div>
+                    <div class="card-body d-flex flex-column justify-content-between p-3">
+                        <div>
+                            <span class="badge bg-secondary small mb-1" th:text="${sa.categoryName}">Danh mục</span>
+                            <h6 class="card-title fw-bold text-truncate mb-2" th:text="${sa.itemTitle}">Tên sản phẩm</h6>
+                            <div class="small text-muted">
+                                Khởi điểm: <strong class="text-danger" th:text="${T(com.auction.common.util.MoneyUtil).formatVnd(sa.startingPrice)}">100.000 ₫</strong>
+                            </div>
+                        </div>
+                        <div class="pt-2 border-top mt-2 d-flex justify-content-between align-items-center">
+                            <small class="text-muted">
+                                <i class="bi bi-calendar-check me-1"></i><span th:text="${T(com.auction.common.util.DateTimeUtil).formatDateTime(sa.startTime)}"></span>
+                            </small>
+                            <a th:href="@{'/auctions/' + ${sa.id}}" class="btn btn-outline-primary btn-sm fw-semibold">Xem</a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    document.addEventListener("DOMContentLoaded", function() {
+        function updateCountdowns() {
+            const now = new Date().getTime();
+            document.querySelectorAll(".countdown-item").forEach(function(el) {
+                const endStr = el.getAttribute("data-endtime");
+                if (!endStr) return;
+                const diff = new Date(endStr.trim().replace(" ", "T")).getTime() - now;
+                const textEl = el.querySelector(".timer-text");
+                if (!textEl) return;
+                if (diff <= 0) {
+                    textEl.innerText = "Hết giờ";
+                } else {
+                    const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+                    const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+                    const mins = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+                    const secs = Math.floor((diff % (1000 * 60)) / 1000);
+                    textEl.innerText = (days > 0 ? days + "n " : "") + hours + "g " + mins + "p " + secs + "s";
+                }
+            });
+        }
+        updateCountdowns();
+        setInterval(updateCountdowns, 1000);
+    });
+    </script>
+</div>
 </body>
 </html>
 

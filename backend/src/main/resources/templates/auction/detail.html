@@ -43,9 +43,13 @@
                         <div class="col-sm-7">
                             <span class="text-muted small d-block">Giá hiện tại</span>
                             <h2 class="fw-bold text-danger mb-0" id="currentPriceDisplay" th:text="${T(com.auction.common.util.MoneyUtil).formatVnd(auction.currentPrice)}">100.000 ₫</h2>
-                            <small class="text-muted">
+                            <small class="text-muted d-block">
                                 Khởi điểm: <span th:text="${T(com.auction.common.util.MoneyUtil).formatVnd(auction.startingPrice)}">0 ₫</span> |
                                 Bước giá: +<span th:text="${T(com.auction.common.util.MoneyUtil).formatVnd(auction.stepPrice)}">10.000 ₫</span>
+                            </small>
+                            <small class="text-muted d-block mt-1">
+                                <i class="bi bi-truck me-1"></i>Phí vận chuyển:
+                                <strong class="text-dark">Admin thông báo sau khi chốt kết quả đấu giá</strong>
                             </small>
                         </div>
                         <div class="col-sm-5 text-sm-end mt-2 mt-sm-0">
@@ -67,6 +71,42 @@
                     </div>
                 </div>
 
+                <!-- Trạng thái Chờ Duyệt / Đã Xếp Lịch / Bị Từ Chối -->
+                <div th:if="${auction.status.name() == 'PENDING_APPROVAL'}" class="alert alert-warning py-3 px-3 mb-4">
+                    <div class="fw-bold"><i class="bi bi-hourglass-split me-1"></i> Bài đăng đang chờ Admin kiểm duyệt &amp; xếp lịch</div>
+                    <div class="small mt-1">Quản trị viên sẽ kiểm tra mặt hàng và sắp xếp khung giờ mở phiên phù hợp để không trùng với các mặt hàng khác trên sàn.</div>
+                    <div sec:authorize="hasRole('ADMIN')" class="mt-2">
+                        <a th:href="@{/admin#pending}" class="btn btn-primary btn-sm fw-bold">Đi tới Màn Hình Kiểm Duyệt &amp; Xếp Lịch</a>
+                    </div>
+                </div>
+
+                <div th:if="${auction.status.name() == 'SCHEDULED'}" class="alert alert-info py-3 px-3 mb-4">
+                    <div class="fw-bold"><i class="bi bi-calendar-check me-1"></i> Đã được Admin phê duyệt &amp; xếp lịch mở phiên!</div>
+                    <div class="small mt-1">
+                        Phiên đấu giá sẽ tự động bắt đầu vào lúc:
+                        <strong th:text="${T(com.auction.common.util.DateTimeUtil).formatDateTime(auction.startTime)}">01/01/2026</strong>
+                        (kết thúc: <span th:text="${T(com.auction.common.util.DateTimeUtil).formatDateTime(auction.endTime)}"></span>).
+                    </div>
+                </div>
+
+                <div th:if="${auction.status.name() == 'REJECTED'}" class="alert alert-danger py-3 px-3 mb-4">
+                    <div class="fw-bold"><i class="bi bi-x-octagon-fill me-1"></i> Yêu cầu đăng đấu giá đã bị Admin từ chối</div>
+                    <div class="small mt-1">Lý do: <strong th:text="${auction.rejectionReason != null ? auction.rejectionReason : 'Chưa đạt yêu cầu kiểm duyệt'}">Lý do</strong></div>
+                    <div th:if="${auction.userIsSeller}" class="mt-2">
+                        <a th:href="@{'/items/' + ${auction.itemId}}" class="btn btn-outline-danger btn-sm fw-semibold">Cập nhật lại mặt hàng &amp; Gửi duyệt lại</a>
+                    </div>
+                </div>
+
+                <div th:if="${auction.linkedOrderId != null}" class="alert alert-success d-flex justify-content-between align-items-center flex-wrap gap-2 py-3 px-3 mb-4">
+                    <div>
+                        <div class="fw-bold"><i class="bi bi-bag-check-fill me-1"></i> Phiên đấu giá đã chốt đơn thành công!</div>
+                        <div class="small">Đơn hàng <strong th:text="${'#' + auction.linkedOrderId}">#1</strong> đã được khởi tạo trong hệ thống Ví bảo chứng.</div>
+                    </div>
+                    <a th:href="@{'/orders/' + ${auction.linkedOrderId}}" class="btn btn-success btn-sm fw-bold">
+                        Đi Tới Đơn Hàng <i class="bi bi-arrow-right ms-1"></i>
+                    </a>
+                </div>
+
                 <!-- Countdown Box -->
                 <div class="alert alert-warning d-flex align-items-center py-2 px-3 mb-4 rounded-3" role="alert" th:if="${auction.status.name() == 'ACTIVE'}">
                     <i class="bi bi-stopwatch-fill fs-4 me-2 text-warning"></i>
@@ -76,8 +116,24 @@
                     </div>
                 </div>
 
-                <!-- Buy It Now Button Box (Task 15) -->
-                <div th:if="${auction.buyItNowAvailable}" class="p-3 mb-4 rounded-3 border border-warning bg-warning bg-opacity-10">
+                <!-- Admin Supervision Box (FR-AD-03) -->
+                <div sec:authorize="hasRole('ADMIN')" class="card border-danger p-3 mb-4 bg-danger bg-opacity-10">
+                    <h6 class="fw-bold text-danger mb-2"><i class="bi bi-shield-lock-fill me-1"></i> Chế Độ Kiểm Duyệt Quản Trị Viên</h6>
+                    <p class="small text-muted mb-3">Tài khoản Admin không tham gia trả giá. Bạn có thể kiểm tra thông tin gốc mặt hàng hoặc đình chỉ phiên nếu phát hiện vi phạm.</p>
+                    <div class="d-flex flex-wrap gap-2">
+                        <a th:href="@{'/items/' + ${auction.itemId}}" class="btn btn-outline-secondary btn-sm">Xem Mặt Hàng Gốc</a>
+                        <a th:href="@{/admin#auctions}" class="btn btn-outline-primary btn-sm">Về Bảng Quản Trị</a>
+                        <form th:if="${auction.status.name() == 'ACTIVE' or auction.status.name() == 'SCHEDULED'}"
+                              th:action="@{'/admin/auctions/' + ${auction.id} + '/cancel'}" method="post" class="d-inline"
+                              onsubmit="return confirm('Đình chỉ phiên đấu giá này do vi phạm quy định sàn?');">
+                            <input type="hidden" name="reason" value="Vi phạm quy định kiểm duyệt mặt hàng">
+                            <button type="submit" class="btn btn-danger btn-sm fw-bold">Đình Chỉ Phiên</button>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- Buy It Now Button Box (Task 15 - Non-Admin) -->
+                <div sec:authorize="!hasRole('ADMIN')" th:if="${auction.buyItNowAvailable}" class="p-3 mb-4 rounded-3 border border-warning bg-warning bg-opacity-10">
                     <div class="d-flex justify-content-between align-items-center">
                         <div>
                             <span class="badge bg-warning text-dark fw-bold mb-1"><i class="bi bi-lightning-charge-fill me-1"></i>Mua Ngay (Buy It Now)</span>
@@ -85,7 +141,9 @@
                             <small class="text-muted">Chốt đơn ngay mà không cần chờ đấu giá kết thúc</small>
                         </div>
                         <div sec:authorize="isAuthenticated()">
-                            <form th:if="${!auction.userIsSeller}" th:action="@{'/auctions/' + ${auction.id} + '/buy-it-now'}" method="post" onsubmit="return confirm('Bạn có chắc chắn muốn mua ngay sản phẩm này với giá ' + [[${T(com.auction.common.util.MoneyUtil).formatVnd(auction.buyItNowPrice)}]] + ' không?');">
+                            <form th:if="${!auction.userIsSeller}" th:action="@{'/auctions/' + ${auction.id} + '/buy-it-now'}" method="post"
+                                  th:data-price="${T(com.auction.common.util.MoneyUtil).formatVnd(auction.buyItNowPrice)}"
+                                  onsubmit="return confirm('Bạn có chắc chắn muốn mua ngay sản phẩm này với giá ' + this.getAttribute('data-price') + ' không?');">
                                 <button type="submit" class="btn btn-warning fw-bold px-3 py-2 shadow-sm">
                                     <i class="bi bi-cart-check-fill me-1"></i> Mua Ngay
                                 </button>
@@ -98,44 +156,86 @@
                     </div>
                 </div>
 
-                <!-- Proxy Bidding Form (Task 13) -->
-                <div th:if="${auction.status.name() == 'ACTIVE'}" class="card border border-primary p-3 mb-4 rounded-3">
-                    <h6 class="fw-bold text-primary mb-2"><i class="bi bi-robot me-1"></i> Đặt Giá Tự Động (Proxy Bidding)</h6>
-                    <p class="text-muted small mb-3">
-                        Hệ thống sẽ thay bạn tự động trả giá từng bước tối thiểu để dẫn đầu, không bao giờ vượt quá mức giá tối đa bạn cài đặt dưới đây.
-                    </p>
+                <!-- Proxy Bidding Form (Task 13 - Non-Admin) -->
+                <div sec:authorize="!hasRole('ADMIN')" th:if="${auction.status.name() == 'ACTIVE'}" class="card border border-primary p-3 mb-4 rounded-3">
+                    <h6 class="fw-bold text-primary mb-3"><i class="bi bi-robot me-1"></i> Đặt Giá Tự Động (Proxy Bidding)</h6>
 
                     <div sec:authorize="isAuthenticated()">
                         <div th:if="${auction.userIsSeller}" class="alert alert-info py-2 mb-0 small">
-                            <i class="bi bi-info-circle me-1"></i> Bạn là người bán của sản phẩm này nên không thể tham gia đấu giá.
+                            <div class="fw-bold mb-1"><i class="bi bi-info-circle-fill me-1"></i> Đây là mặt hàng do chính bạn (<span th:text="${auction.sellerUsername}">seller</span>) đăng bán</div>
+                            <div>Theo quy định sàn (BR-02), người bán không thể tự đặt giá cho sản phẩm của mình. Bạn có thể tham gia đấu giá sản phẩm của người bán khác hoặc đăng nhập tài khoản người mua (ví dụ: <code>buyer1 / 123456</code>) để đặt giá mặt hàng này.</div>
+                            <div class="mt-2">
+                                <a th:href="@{/auctions}" class="btn btn-outline-primary btn-sm fw-semibold">Khám phá phiên đấu giá khác</a>
+                            </div>
                         </div>
-                        <div th:if="${!auction.userIsSeller}">
+                        <div th:if="${!auction.userIsSeller}"
+                             th:with="minRequired=${(auction.userIsHighestBidder and auction.userMaxProxyBid != null) ? (auction.userMaxProxyBid + auction.stepPrice) : (auction.bidCount == 0 ? auction.startingPrice : (auction.currentPrice + auction.stepPrice))},
+                                      quickBase=${(auction.userIsHighestBidder and auction.userMaxProxyBid != null) ? auction.userMaxProxyBid : (auction.bidCount == 0 ? auction.startingPrice : auction.currentPrice)}">
                             <div th:if="${auction.userIsHighestBidder}" class="alert alert-success py-2 mb-3 small">
-                                <i class="bi bi-check-circle-fill me-1"></i> Bạn đang là người dẫn đầu phiên đấu giá này! Bạn có thể nâng mức giá tối đa để đảm bảo vị trí dẫn đầu.
+                                <i class="bi bi-check-circle-fill me-1"></i> Bạn đang dẫn đầu phiên đấu giá này!
+                                <span th:if="${auction.userMaxProxyBid != null}">
+                                    Mức giá trần bí mật của bạn: <strong th:text="${T(com.auction.common.util.MoneyUtil).formatVnd(auction.userMaxProxyBid)}"></strong>.
+                                </span>
+                            </div>
+                            <div th:if="${!auction.userIsHighestBidder and auction.userMaxProxyBid != null}" class="alert alert-warning py-2 mb-3 small">
+                                <i class="bi bi-exclamation-triangle-fill me-1"></i> Mức giá trần trước đó của bạn (<strong th:text="${T(com.auction.common.util.MoneyUtil).formatVnd(auction.userMaxProxyBid)}"></strong>) đã bị vượt qua. Hãy đặt mức giá trần cao hơn để dẫn đầu lại!
                             </div>
                             <form th:action="@{'/auctions/' + ${auction.id} + '/bid'}" method="post" class="row g-2 align-items-end">
+                                <div class="col-12 mb-1">
+                                    <span class="small text-muted d-block mb-1">Chọn nhanh mức giá trần:</span>
+                                    <div class="d-flex flex-wrap gap-2">
+                                        <button type="button" class="btn btn-outline-primary btn-sm quick-bid-btn"
+                                                th:data-add="${auction.stepPrice}">
+                                            +1 Bước giá (<span th:text="${'+' + T(com.auction.common.util.MoneyUtil).formatVnd(auction.stepPrice)}"></span>)
+                                        </button>
+                                        <button type="button" class="btn btn-outline-primary btn-sm quick-bid-btn"
+                                                th:data-add="${auction.stepPrice * 2}">
+                                            +2 Bước giá (<span th:text="${'+' + T(com.auction.common.util.MoneyUtil).formatVnd(auction.stepPrice * 2)}"></span>)
+                                        </button>
+                                        <button type="button" class="btn btn-outline-primary btn-sm quick-bid-btn"
+                                                th:data-add="${auction.stepPrice * 5}">
+                                            +5 Bước giá (<span th:text="${'+' + T(com.auction.common.util.MoneyUtil).formatVnd(auction.stepPrice * 5)}"></span>)
+                                        </button>
+                                    </div>
+                                </div>
                                 <div class="col-sm-8">
-                                    <label class="form-label small fw-semibold">
-                                        Mức giá tối đa bạn sẵn sàng trả (VNĐ):
+                                    <label for="maxAmountInput" class="form-label small fw-semibold">
+                                        Nhập số tiền tối đa bạn muốn đặt (VNĐ):
                                         <span class="text-danger">*</span>
                                     </label>
                                     <div class="input-group">
-                                        <input type="number" name="maxAmount" class="form-control"
-                                               th:min="${auction.bidCount == 0 ? auction.startingPrice : (auction.currentPrice + auction.stepPrice)}"
-                                               th:value="${auction.bidCount == 0 ? auction.startingPrice : (auction.currentPrice + auction.stepPrice)}"
-                                               step="${auction.stepPrice}" required>
+                                        <input type="number" id="maxAmountInput" name="maxAmount" class="form-control fw-bold"
+                                               th:min="${minRequired}"
+                                               th:value="${minRequired}"
+                                               th:data-base="${quickBase}"
+                                               th:data-step="${auction.stepPrice}"
+                                               step="1000" required>
                                         <span class="input-group-text">₫</span>
                                     </div>
                                     <div class="form-text small">
-                                        Tối thiểu: <strong th:text="${T(com.auction.common.util.MoneyUtil).formatVnd(auction.bidCount == 0 ? auction.startingPrice : (auction.currentPrice + auction.stepPrice))}">110.000 ₫</strong>
+                                        Tối thiểu cần đặt: <strong id="minBidDisplay" th:text="${T(com.auction.common.util.MoneyUtil).formatVnd(minRequired)}">110.000 ₫</strong>
                                     </div>
                                 </div>
                                 <div class="col-sm-4">
-                                    <button type="submit" class="btn btn-primary w-100 fw-bold py-2 shadow-sm">
-                                        <i class="bi bi-arrow-up-circle-fill me-1"></i> Đặt Giá
+                                    <button type="submit" class="btn btn-primary w-100 fw-bold py-2">
+                                        <i class="bi bi-arrow-up-circle-fill me-1"></i>
+                                        <span th:text="${auction.userIsHighestBidder ? 'Nâng Giá Trần' : 'Đặt Giá Ngay'}">Đặt Giá Ngay</span>
                                     </button>
                                 </div>
                             </form>
+
+                            <!-- Bid Retraction (FR-BI-04 / BR-21: chỉ hiển thị khi người dùng đã từng đặt giá) -->
+                            <div th:if="${auction.userMaxProxyBid != null}" class="mt-3 pt-2 border-top d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                <small class="text-muted" th:if="${auction.canRetractBid}">Nhập nhầm giá trần? Có thể rút giá vì phiên còn hơn 12 giờ.</small>
+                                <small class="text-muted" th:unless="${auction.canRetractBid}">Không thể rút lại giá khi thời gian còn lại dưới 12 giờ (BR-14).</small>
+                                <form th:if="${auction.canRetractBid}" th:action="@{'/auctions/' + ${auction.id} + '/retract'}" method="post" class="d-inline"
+                                      onsubmit="return confirm('Xác nhận rút lại mức giá trần đã đặt?');">
+                                    <input type="hidden" name="reason" value="Người mua yêu cầu rút lại giá do nhập nhầm số tiền">
+                                    <button type="submit" class="btn btn-outline-secondary btn-sm">
+                                        <i class="bi bi-arrow-counterclockwise me-1"></i> Rút Lại Giá
+                                    </button>
+                                </form>
+                            </div>
                         </div>
                     </div>
                     <div sec:authorize="!isAuthenticated()" class="text-center py-2">
@@ -145,11 +245,18 @@
                     </div>
                 </div>
 
-                <!-- Seller Actions: Cancel Auction (Task 15) -->
+                <!-- Seller Actions: Cancel Auction (Task 15) & Relist when Unsold (FR-SE-04 / BR-19) -->
                 <div th:if="${auction.canCancel}" class="border-top pt-3">
                     <form th:action="@{'/auctions/' + ${auction.id} + '/cancel'}" method="post" onsubmit="return confirm('Bạn có chắc chắn muốn huỷ phiên đấu giá này không?');">
                         <button type="submit" class="btn btn-outline-danger btn-sm">
                             <i class="bi bi-x-circle me-1"></i> Huỷ Phiên Đấu Giá (Chưa có lượt đặt)
+                        </button>
+                    </form>
+                </div>
+                <div th:if="${auction.userIsSeller and auction.status.name() == 'ENDED_UNSOLD'}" class="border-top pt-3">
+                    <form th:action="@{'/auctions/' + ${auction.id} + '/relist'}" method="post">
+                        <button type="submit" class="btn btn-warning btn-sm fw-bold">
+                            <i class="bi bi-arrow-clockwise me-1"></i> Mở Bán Lại (Relist) Phiên Này
                         </button>
                     </form>
                 </div>
@@ -225,102 +332,137 @@
             </div>
         </div>
     </div>
-</div>
 
-<!-- Countdown Script -->
-<script>
-document.addEventListener("DOMContentLoaded", function() {
-    const el = document.getElementById("countdownTimer");
-    if (!el) return;
-    const endTimeStr = el.getAttribute("data-endtime");
-    if (!endTimeStr) return;
-    const endTime = new Date(endTimeStr).getTime();
+    <!-- Countdown & Quick-Bid Script (inside th:fragment="content") -->
+    <script>
+    document.addEventListener("DOMContentLoaded", function() {
+        // 1. Quick-bid buttons
+        const maxInput = document.getElementById("maxAmountInput");
+        document.querySelectorAll(".quick-bid-btn").forEach(function(btn) {
+            btn.addEventListener("click", function() {
+                if (!maxInput) return;
+                const addVal = parseInt(this.getAttribute("data-add") || "0", 10);
+                const baseVal = parseInt(maxInput.getAttribute("data-base") || maxInput.min || "0", 10);
+                const currentInputVal = parseInt(maxInput.value || "0", 10);
+                const startFrom = Math.max(baseVal, isNaN(currentInputVal) ? 0 : currentInputVal);
+                maxInput.value = startFrom + addVal;
+                maxInput.focus();
+            });
+        });
 
-    function updateTimer() {
-        const now = new Date().getTime();
-        const distance = endTime - now;
-
-        if (distance < 0) {
-            el.innerHTML = "<span class='text-muted'>Đã kết thúc</span>";
+        // 2. Live Countdown Timer
+        const el = document.getElementById("countdownTimer");
+        if (!el) return;
+        const rawEndStr = el.getAttribute("data-endtime");
+        if (!rawEndStr) return;
+        const normalizedEnd = rawEndStr.trim().replace(" ", "T");
+        const endTime = new Date(normalizedEnd).getTime();
+        if (isNaN(endTime)) {
+            el.innerText = rawEndStr;
             return;
         }
 
-        const days = Math.floor(distance / (1000 * 60 * 60 * 24));
-        const hours = Math.floor((distance % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
-        const minutes = Math.floor((distance % (1000 * 60 * 60)) / (1000 * 60));
-        const seconds = Math.floor((distance % (1000 * 60)) / 1000);
+        let reloaded = false;
+        function updateTimer() {
+            const now = new Date().getTime();
+            const distance = endTime - now;
 
-        let res = "";
-        if (days > 0) res += days + " ngày ";
-        res += String(hours).padStart(2, '0') + ":" +
-               String(minutes).padStart(2, '0') + ":" +
-               String(seconds).padStart(2, '0');
-        el.innerText = res;
-    }
+            if (distance <= 0) {
+                el.innerHTML = "<span class='text-muted'>Đã kết thúc</span>";
+                if (!reloaded) {
+                    reloaded = true;
+                    setTimeout(function() { window.location.reload(); }, 2500);
+                }
+                return;
+            }
 
-    updateTimer();
-    setInterval(updateTimer, 1000);
-});
-</script>
-<!-- WebSocket STOMP for Realtime Bidding (Days 21 & 22) -->
-<script src="https://cdn.jsdelivr.net/npm/sockjs-client@1/dist/sockjs.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/stompjs@2.3.3/lib/stomp.min.js"></script>
-<script th:inline="javascript">
-document.addEventListener("DOMContentLoaded", function() {
-    const auctionId = /*[[${auction.id}]]*/ 0;
-    if (!auctionId) return;
+            const days = Math.floor(distance / (1000 * 60 * 60 * 24));
+            const hours = Math.floor((distance % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+            const minutes = Math.floor((distance % (1000 * 60 * 60)) / (1000 * 60));
+            const seconds = Math.floor((distance % (1000 * 60)) / 1000);
 
-    try {
-        const socket = new SockJS('/ws-auction');
-        const stompClient = Stomp.over(socket);
-        stompClient.debug = null; // suppress debug log in console
+            let res = "";
+            if (days > 0) res += days + " ngày ";
+            res += String(hours).padStart(2, '0') + "g : " +
+                   String(minutes).padStart(2, '0') + "p : " +
+                   String(seconds).padStart(2, '0') + "s";
+            el.innerText = res;
+        }
 
-        stompClient.connect({}, function() {
-            stompClient.subscribe('/topic/auctions/' + auctionId, function(message) {
-                const data = JSON.parse(message.body);
-                if (!data) return;
+        updateTimer();
+        setInterval(updateTimer, 1000);
+    });
+    </script>
 
-                // Update current price
-                const priceEl = document.getElementById("currentPriceDisplay");
-                if (priceEl && data.currentPrice) {
-                    priceEl.innerText = new Intl.NumberFormat('vi-VN').format(data.currentPrice) + " ₫";
-                    // Visual pulse animation
-                    const box = document.getElementById("priceStatusBox");
-                    if (box) {
-                        box.classList.add("border-success", "bg-success", "bg-opacity-10");
-                        setTimeout(() => {
-                            box.classList.remove("border-success", "bg-success", "bg-opacity-10");
-                        }, 1200);
+    <!-- WebSocket STOMP for Realtime Bidding -->
+    <script src="https://cdn.jsdelivr.net/npm/sockjs-client@1/dist/sockjs.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/stompjs@2.3.3/lib/stomp.min.js"></script>
+    <script th:inline="javascript">
+    document.addEventListener("DOMContentLoaded", function() {
+        const auctionId = /*[[${auction.id}]]*/ 0;
+        const stepPrice = /*[[${auction.stepPrice}]]*/ 10000;
+        if (!auctionId) return;
+
+        try {
+            const socket = new SockJS('/ws-auction');
+            const stompClient = Stomp.over(socket);
+            stompClient.debug = null;
+
+            stompClient.connect({}, function() {
+                stompClient.subscribe('/topic/auctions/' + auctionId, function(message) {
+                    const data = JSON.parse(message.body);
+                    if (!data) return;
+
+                    const priceEl = document.getElementById("currentPriceDisplay");
+                    if (priceEl && data.currentPrice !== undefined) {
+                        priceEl.innerText = new Intl.NumberFormat('vi-VN').format(data.currentPrice) + " ₫";
+                        const box = document.getElementById("priceStatusBox");
+                        if (box) {
+                            box.classList.add("border-success", "bg-success", "bg-opacity-10");
+                            setTimeout(() => {
+                                box.classList.remove("border-success", "bg-success", "bg-opacity-10");
+                            }, 1200);
+                        }
+                        const maxInput = document.getElementById("maxAmountInput");
+                        const minBidEl = document.getElementById("minBidDisplay");
+                        const nextMin = data.currentPrice + stepPrice;
+                        if (maxInput) {
+                            maxInput.min = nextMin;
+                            maxInput.setAttribute("data-base", data.currentPrice);
+                            if (parseInt(maxInput.value || "0", 10) < nextMin) {
+                                maxInput.value = nextMin;
+                            }
+                        }
+                        if (minBidEl) {
+                            minBidEl.innerText = new Intl.NumberFormat('vi-VN').format(nextMin) + " ₫";
+                        }
                     }
-                }
 
-                // Update bid count
-                const countEl = document.getElementById("bidCountDisplay");
-                if (countEl && data.bidCount) {
-                    countEl.innerText = data.bidCount;
-                }
-
-                // Update leader
-                const leaderEl = document.getElementById("highestBidderDisplay");
-                if (leaderEl && data.highestBidderMasked) {
-                    leaderEl.innerText = data.highestBidderMasked;
-                }
-
-                // Update reserve badge
-                if (data.isReserveMet) {
-                    const notMet = document.getElementById("reserveNotMetBadge");
-                    if (notMet) {
-                        notMet.className = "badge bg-success-subtle text-success border border-success px-2 py-1 mb-1";
-                        notMet.innerHTML = '<i class="bi bi-shield-check me-1"></i>Đã đạt giá sàn';
+                    const countEl = document.getElementById("bidCountDisplay");
+                    if (countEl && data.bidCount !== undefined) {
+                        countEl.innerText = data.bidCount;
                     }
-                }
+
+                    const leaderEl = document.getElementById("highestBidderDisplay");
+                    if (leaderEl && data.highestBidderMasked) {
+                        leaderEl.innerText = data.highestBidderMasked;
+                    }
+
+                    if (data.isReserveMet) {
+                        const notMet = document.getElementById("reserveNotMetBadge");
+                        if (notMet) {
+                            notMet.className = "badge bg-success-subtle text-success border border-success px-2 py-1 mb-1";
+                            notMet.innerHTML = '<i class="bi bi-shield-check me-1"></i>Đã đạt giá sàn';
+                        }
+                    }
+                });
             });
-        });
-    } catch (e) {
-        console.warn("WebSocket could not connect:", e);
-    }
-});
-</script>
+        } catch (e) {
+            console.warn("WebSocket could not connect:", e);
+        }
+    });
+    </script>
+</div>
 </body>
 </html>
 

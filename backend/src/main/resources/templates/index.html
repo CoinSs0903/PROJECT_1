@@ -24,11 +24,7 @@
                         </div>
                     </div>
                     <div class="sakai-panel-body">
-                        <h5 class="fw-bold mb-2">Chào mừng đến với không gian đấu giá của bạn.</h5>
-                        <p class="text-muted mb-3">
-                            Tham gia đấu giá thông minh với cơ chế <strong>Proxy Bidding</strong>: Hệ thống tự động trả
-                            giá thay bạn theo bước giá tối ưu để luôn dẫn đầu trong giới hạn ngân sách đã cài đặt.
-                        </p>
+                        <h5 class="fw-bold mb-3">Chào mừng đến với không gian đấu giá của bạn.</h5>
                         <div class="d-flex flex-wrap gap-2">
                             <a class="btn btn-primary btn-sm px-3 fw-semibold" th:href="@{/items}">
                                 <i class="bi bi-tag-fill me-1"></i> Xem Món Hàng
@@ -57,9 +53,7 @@
                         <!-- Empty state -->
                         <div th:if="${#lists.isEmpty(auctions)}" class="text-center py-4">
                             <i class="bi bi-inbox fs-2 text-muted d-block mb-2"></i>
-                            <div class="fw-semibold text-dark mb-1">Chưa có phiên đấu giá nào đang diễn ra</div>
-                            <p class="text-muted small mb-3">Hãy đăng bán món hàng đầu tiên và mở phiên đấu giá để trải
-                                nghiệm hệ thống.</p>
+                            <div class="fw-semibold text-dark mb-3">Chưa có phiên đấu giá nào đang diễn ra</div>
                             <a th:href="@{/items/new}" class="btn btn-primary btn-sm px-3">
                                 <i class="bi bi-plus-circle me-1"></i> Đăng Hàng Ngay
                             </a>
@@ -195,6 +189,42 @@
                     </div>
                 </div>
             </div>
+
+            <!-- Panel 2B: Scheduled Upcoming Auctions (Approved by Admin) -->
+            <div class="col-12" th:if="${scheduledAuctions != null and !#lists.isEmpty(scheduledAuctions)}">
+                <div class="sakai-panel">
+                    <div class="sakai-panel-header">
+                        <h2 class="sakai-panel-title">
+                            <i class="bi bi-calendar-event text-primary me-1"></i> Phiên Sắp Mở (Đã Được Admin Xếp Lịch)
+                        </h2>
+                    </div>
+                    <div class="sakai-panel-body">
+                        <div class="row g-3">
+                            <div class="col-md-6 col-lg-3" th:each="sa : ${scheduledAuctions}">
+                                <div class="card h-100 auction-card">
+                                    <div class="position-relative">
+                                        <img th:src="${sa.itemImageUrl}" class="card-img-top" style="height: 150px; object-fit: cover;" alt="Ảnh sản phẩm">
+                                        <span class="position-absolute top-0 start-0 m-2 badge bg-info text-dark">
+                                            <i class="bi bi-clock-history me-1"></i>SẮP MỞ
+                                        </span>
+                                    </div>
+                                    <div class="card-body p-3">
+                                        <span class="badge bg-secondary small mb-1" th:text="${sa.categoryName}">Danh mục</span>
+                                        <h6 class="fw-bold text-truncate mb-1" th:text="${sa.itemTitle}">Tên sản phẩm</h6>
+                                        <div class="small text-muted mb-2">
+                                            Khởi điểm: <strong class="text-danger" th:text="${T(com.auction.common.util.MoneyUtil).formatVnd(sa.startingPrice)}">0 ₫</strong>
+                                        </div>
+                                        <div class="small bg-light border p-2 d-flex justify-content-between align-items-center">
+                                            <span><i class="bi bi-calendar-check me-1"></i><strong th:text="${T(com.auction.common.util.DateTimeUtil).formatDateTime(sa.startTime)}"></strong></span>
+                                            <a th:href="@{'/auctions/' + ${sa.id}}" class="btn btn-outline-primary btn-sm py-0 px-2">Xem</a>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
         </div>
 
         <script>
@@ -205,15 +235,17 @@
                     document.querySelectorAll(".countdown-item").forEach(function (el) {
                         const endStr = el.getAttribute("data-endtime");
                         if (!endStr) return;
-                        const diff = new Date(endStr).getTime() - now;
+                        const diff = new Date(endStr.trim().replace(" ", "T")).getTime() - now;
                         const textEl = el.querySelector(".timer-text");
+                        if (!textEl) return;
                         if (diff <= 0) {
                             textEl.innerText = "Hết giờ";
                         } else {
-                            const hours = Math.floor(diff / (1000 * 60 * 60));
+                            const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+                            const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
                             const mins = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
                             const secs = Math.floor((diff % (1000 * 60)) / 1000);
-                            textEl.innerText = (hours > 0 ? hours + "g " : "") + mins + "p " + secs + "s";
+                            textEl.innerText = (days > 0 ? days + "n " : "") + hours + "g " + mins + "p " + secs + "s";
                         }
                     });
                 }

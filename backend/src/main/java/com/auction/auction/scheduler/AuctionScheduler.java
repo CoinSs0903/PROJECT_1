@@ -135,7 +135,8 @@ public class AuctionScheduler {
                     "Chúc mừng! Bạn đã thắng đấu giá",
                     "Bạn đã thắng đấu giá sản phẩm '" + itemTitle + "' với mức giá "
                             + MoneyUtil.formatVnd(auction.getCurrentPrice())
-                            + ". Vui lòng hoàn tất thanh toán trong 72 giờ.",
+                            + ". Admin sẽ ấn định phí vận chuyển trên đơn hàng #" + order.getId()
+                            + " để bạn chuyển tổng (Tiền hàng + Phí vận chuyển) qua Admin bảo chứng.",
                     "/orders/" + order.getId()
             );
 
@@ -143,9 +144,10 @@ public class AuctionScheduler {
             notificationFacade.sendNotification(
                     sellerId,
                     "ITEM_SOLD",
-                    "Sản phẩm đấu giá thành công!",
-                    "Sản phẩm '" + itemTitle + "' của bạn đã được bán thành công cho người thắng với giá "
-                            + MoneyUtil.formatVnd(auction.getCurrentPrice()) + ".",
+                    "Phiên đấu giá đã có người thắng!",
+                    "Sản phẩm '" + itemTitle + "' đã chốt kết quả thắng đấu giá ở mức "
+                            + MoneyUtil.formatVnd(auction.getCurrentPrice())
+                            + ". Admin sẽ ấn định phí vận chuyển và thông báo ngay khi người mua chuyển tiền hàng + phí vận chuyển cho Admin.",
                     "/orders/" + order.getId()
             );
 

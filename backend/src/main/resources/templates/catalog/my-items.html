@@ -9,9 +9,7 @@
     <div th:fragment="content" class="py-3">
         <div class="d-flex justify-content-between align-items-center mb-4">
             <div>
-                <h3 class="fw-bold mb-1"><i class="bi bi-box-seam text-primary me-2"></i>Món Hàng Của Tôi</h3>
-                <p class="text-muted small mb-0">Quản lý kho hàng của bạn để sẵn sàng tạo các phiên đấu giá trực tuyến
-                </p>
+                <h3 class="fw-bold mb-0"><i class="bi bi-box-seam text-primary me-2"></i>Món Hàng Của Tôi</h3>
             </div>
             <a th:href="@{/items/new}" class="btn btn-primary fw-bold shadow-sm">
                 <i class="bi bi-plus-lg me-1"></i> Thêm Món Hàng Mới
@@ -21,8 +19,7 @@
         <!-- Empty state -->
         <div th:if="${#lists.isEmpty(items)}" class="text-center py-5 bg-white rounded-3 shadow-sm">
             <i class="bi bi-inbox fs-1 text-muted d-block mb-3"></i>
-            <h5 class="fw-bold text-dark">Bạn chưa đăng món hàng nào</h5>
-            <p class="text-muted small">Hãy thêm món hàng đầu tiên để bắt đầu trải nghiệm đấu giá tự động!</p>
+            <h5 class="fw-bold text-dark mb-3">Bạn chưa đăng món hàng nào</h5>
             <a th:href="@{/items/new}" class="btn btn-warning fw-bold px-4">
                 <i class="bi bi-plus-circle me-1"></i> Đăng Hàng Ngay
             </a>

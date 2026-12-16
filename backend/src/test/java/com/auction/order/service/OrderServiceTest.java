@@ -141,8 +141,11 @@ class OrderServiceTest {
     }
 
     @Test
-    @DisplayName("Người mua xác nhận nhận hàng: Đơn chuyển COMPLETED và giải ngân 95% cho người bán (5% phí sàn)")
+    @DisplayName("Người mua xác nhận nhận hàng: Đơn chuyển COMPLETED và giải ngân 95% tiền hàng + 100% phí ship")
     void testConfirmReceived_SuccessAndPayout() {
+        order.setFinalPrice(10_000L);
+        order.setShippingFee(3_000L);
+        order.setTotalAmount(13_000L);
         order.setStatus(OrderStatus.SHIPPED);
         orderRepository.save(order);
 
@@ -150,6 +153,8 @@ class OrderServiceTest {
 
         assertEquals(OrderStatus.COMPLETED, completed.getStatus());
         assertTrue(walletFacade.payoutSellerCalled);
+        assertEquals(10_000L, walletFacade.lastFinalPrice);
+        assertEquals(3_000L, walletFacade.lastShippingFee);
         assertEquals(0.05, walletFacade.lastFeePercent);
     }
 
@@ -176,11 +181,38 @@ class OrderServiceTest {
         assertEquals(auction.getStartingPrice(), relisted.getCurrentPrice());
     }
 
+    @Test
+    @DisplayName("Sau khi đấu giá xong: Admin ấn định phí vận chuyển, báo 2 bên, người mua chuyển gộp (tiền hàng + phí ship) cho Admin")
+    void testPostAuctionAdminShippingFeeAndCombinedPayment() {
+        Order postAuctionOrder = orderService.createOrder(
+                auction.getId(), buyer.getId(), seller.getId(), PurchaseType.AUCTION_WIN, 25_000_000L, 0L);
+
+        assertFalse(postAuctionOrder.isShippingFeeConfirmed());
+        // Chưa được chuyển tiền khi Admin chưa ấn định phí ship
+        assertThrows(IllegalStateException.class, () ->
+                orderService.checkoutAndPay(postAuctionOrder.getId(), buyer.getId(), "123 Lê Lợi, Q.1"));
+
+        // Admin ấn định phí vận chuyển 50.000đ và thông báo cho Seller + Buyer
+        Order confirmed = orderService.setShippingFeeByAdmin(postAuctionOrder.getId(), 1L, 50_000L);
+        assertTrue(confirmed.isShippingFeeConfirmed());
+        assertEquals(50_000L, confirmed.getShippingFee());
+        assertEquals(25_050_000L, confirmed.getTotalAmount());
+        assertTrue(notificationFacade.notifications.stream().anyMatch(n -> n.contains("ITEM_SOLD:20")));
+        assertTrue(notificationFacade.notifications.stream().anyMatch(n -> n.contains("AUCTION_WON:10")));
+
+        // Người mua chuyển gộp (Tiền hàng + Phí vận chuyển = 25.050.000đ) cho Admin giữ bảo chứng
+        Order paid = orderService.checkoutAndPay(confirmed.getId(), buyer.getId(), "123 Lê Lợi, Q.1");
+        assertEquals(OrderStatus.PAID, paid.getStatus());
+        assertEquals(25_050_000L, walletFacade.lastPaidAmount);
+    }
+
     // --- Doubles ---
     static class DummyWalletFacade implements WalletFacade {
         boolean payOrderCalled = false;
         long lastPaidAmount = 0L;
         boolean payoutSellerCalled = false;
+        long lastFinalPrice = 0L;
+        long lastShippingFee = 0L;
         double lastFeePercent = 0.0;
 
         @Override public long getAvailableBalance(Long userId) { return 100_000_000L; }
@@ -192,7 +224,12 @@ class OrderServiceTest {
             lastPaidAmount = amount;
         }
         @Override public void payoutSeller(Long sellerId, Long orderId, long finalPrice, double feePercent, String idempotencyKey) {
+            payoutSeller(sellerId, orderId, finalPrice, 0L, feePercent, idempotencyKey);
+        }
+        @Override public void payoutSeller(Long sellerId, Long orderId, long finalPrice, long shippingFee, double feePercent, String idempotencyKey) {
             payoutSellerCalled = true;
+            lastFinalPrice = finalPrice;
+            lastShippingFee = shippingFee;
             lastFeePercent = feePercent;
         }
         @Override public void refundOrder(Long buyerId, Long orderId, long amount, String idempotencyKey) {}

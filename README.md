@@ -2,9 +2,9 @@
 
 > **Môn học:** Phát Triển Phần Mềm Hướng Đối Tượng (OOAD / PTPMHĐT)  
 > **Tác giả:** CoinSs0903  
-> **Ngôn ngữ & Công nghệ:** Java 17, Spring Boot 3, MySQL 8.0 (XAMPP), Flyway Migration, Spring Security, WebSocket (STOMP), Thymeleaf + Bootstrap 5  
+> **Ngôn ngữ & Công nghệ:** Java 17, Spring Boot 4.1 (Hibernate 7), MariaDB / MySQL (XAMPP), Flyway Migration, Spring Security 6, WebSocket (STOMP), Thymeleaf + Bootstrap 5 (Giao diện Sakai Workspace)  
 > **Kiến trúc:** Modular Monolith (Giao tiếp liên module qua Facade Pattern)  
-> **Cơ chế đấu giá:** Tự động trả giá (Proxy Bidding), Giá sàn bảo lưu (Reserve Price), Mua ngay (Buy It Now), Ví bảo chứng (Escrow Wallet)
+> **Cơ chế đấu giá:** Kiểm duyệt & xếp lịch không trùng giờ, Tự động trả giá (Proxy Bidding), Giá sàn bảo lưu (Reserve Price), Mua ngay (Buy It Now), Ví bảo chứng (Escrow Wallet)
 
 ---
 
@@ -36,8 +36,8 @@ Hệ thống cung cấp nền tảng sàn thương mại điện tử chuyên bi
 | Vai trò | Phân hệ / Chức năng chính | Cổng truy cập |
 | :--- | :--- | :--- |
 | **Người mua (Buyer / Bidder)** | • Xem danh sách & chi tiết món hàng theo danh mục<br>• Trả giá trực tiếp (Instant Bid) hoặc đặt giá trần tự động (Proxy Bid)<br>• Mua đứt tức thì qua tính năng Mua ngay (Buy It Now)<br>• Quản lý ví cá nhân: Nạp tiền, Rút tiền, xem biến động số dư<br>• Theo dõi đơn hàng trúng giá, thanh toán và đánh giá người bán | `/auctions`<br>`/items`<br>`/wallet`<br>`/orders` |
-| **Người bán (Seller)** | • Đăng bán món hàng mới kèm thông tin mô tả, tình trạng & album ảnh<br>• Thiết lập thông số phiên: Giá khởi điểm, bước giá, giá sàn ẩn, giá mua ngay, thời gian mở/đóng<br>• Theo dõi tiến trình trả giá theo thời gian thực<br>• Quản lý đơn hàng bán ra, xác nhận giao hàng, nhận tiền giải ngân<br>• Đăng lại (Relist) món hàng khi phiên trước chưa đạt giá sàn | `/items/new`<br>`/items`<br>`/auctions/new` |
-| **Quản trị viên (Admin)** | • Bảng điều khiển quản trị tổng quan (Dashboard)<br>• Quản lý danh mục sản phẩm (Categories)<br>• Giám sát toàn bộ phiên đấu giá và hủy phiên vi phạm quy chế<br>• Quản lý ví hệ thống doanh thu sàn (SYSTEM_REVENUE) & ví ký quỹ (SYSTEM_ESCROW)<br>• Tiếp nhận và phán quyết giải quyết khiếu nại (Complaints)<br>• Tra cứu nhật ký kiểm toán hệ thống (Audit Logs) | `/admin`<br>`/admin/dashboard` |
+| **Người bán (Seller)** | • Đăng bán món hàng mới kèm tải nhiều ảnh trực tiếp từ máy tính (ảnh đầu tiên làm ảnh đại diện)<br>• Gửi yêu cầu mở phiên (`PENDING_APPROVAL`) với giá khởi điểm, bước giá, giá sàn ẩn, giá mua ngay<br>• Theo dõi tiến trình trả giá theo thời gian thực<br>• Quản lý đơn hàng bán ra, cập nhật mã vận đơn, nhận tiền giải ngân (95% sau phí sàn)<br>• Đăng lại (Relist) món hàng khi phiên trước không đạt giá sàn hoặc bị bùng hàng | `/items/new`<br>`/items`<br>`/auctions/create` |
+| **Quản trị viên (Admin)** | • Trung tâm quản trị 9 phân hệ (Dashboard, Duyệt & Xếp lịch, Phiên, Mặt hàng, Đơn hàng, Người dùng, Khiếu nại, Danh mục, Cấu hình & Audit)<br>• Kiểm duyệt mặt hàng đăng bán và tự động gợi ý / xếp khung giờ mở phiên không trùng lịch (`SCHEDULED` / `ACTIVE`)<br>• Quản lý danh mục sản phẩm (Thêm / Sửa / Xóa an toàn) & tham số phí sàn / hạn thanh toán / gậy phạt<br>• Giám sát toàn bộ phiên đấu giá, đình chỉ phiên vi phạm & khóa/mở tài khoản<br>• Đối chất và phán quyết khiếu nại kèm hoàn tiền ví bảo chứng<br>• Tra cứu nhật ký kiểm toán bất biến (Audit Logs) | `/admin`<br>`/admin/dashboard` |
 
 ---
 
@@ -61,9 +61,9 @@ PROJECT_1/
 │   │   ├── user/                     # Xác thực, phân quyền Spring Security & Hồ sơ cá nhân
 │   │   └── wallet/                   # Quản lý ví tiền, giao dịch bất biến & ký quỹ Escrow
 │   ├── src/main/resources/
-│   │   ├── db/migration/             # Bản cập nhật cấu trúc CSDL Flyway (V1, V2)
-│   │   ├── templates/                # Giao diện Web Portal (Thymeleaf + Bootstrap 5)
-│   │   └── application.properties   # Cấu hình kết nối MySQL, JPA & Thymeleaf
+│   │   ├── db/migration/             # Bản cập nhật cấu trúc CSDL Flyway (V1, V2, V3)
+│   │   ├── templates/                # Giao diện Web Portal (Thymeleaf + Sakai Workspace UI)
+│   │   └── application.properties   # Cấu hình kết nối MySQL/MariaDB, HikariCP, JPA & Upload
 │   ├── pom.xml                       # Quản lý thư viện phụ thuộc Maven
 │   └── mvnw / mvnw.cmd               # Script thực thi Maven độc lập
 │
@@ -81,9 +81,10 @@ PROJECT_1/
 │   ├── PROGRESS_LOG.md               # Nhật ký tiến độ thực hiện
 │   └── README.md                     # Mục lục hướng dẫn tài liệu
 │
-├── 📄 start-web.bat                  # Script 1-Click khởi động server an toàn và mở trình duyệt
-├── 📄 stop-web.bat                   # Script dừng các tiến trình máy chủ nhanh chóng
-├── 📄 run_all.bat                    # Script khởi chạy tổng thể hệ thống
+├── 📄 start-web.bat                  # Script 1-Click tự bật MySQL, giải phóng port 8080 & chạy Web
+├── 📄 stop-web.bat                   # Script dừng tiến trình máy chủ cổng 8080 nhanh chóng
+├── 📄 run_all.bat                    # Script khởi chạy tổng thể hệ thống & mở trình duyệt
+├── 📄 run-tests.bat                  # Script chạy tự động toàn bộ 10 bộ kiểm thử JUnit 5
 ├── 📄 .gitignore                     # Cấu hình loại trừ file của Git
 └── 📄 README.md                      # Trang chủ giới thiệu dự án
 ```

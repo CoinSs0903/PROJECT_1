@@ -20,6 +20,7 @@ public class UserService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final WalletFacade walletFacade;
+    private com.auction.system.facade.SystemConfigFacade systemConfigFacade;
 
     public UserService(UserRepository userRepository,
                        PasswordEncoder passwordEncoder,
@@ -27,6 +28,11 @@ public class UserService {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.walletFacade = walletFacade;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setSystemConfigFacade(com.auction.system.facade.SystemConfigFacade systemConfigFacade) {
+        this.systemConfigFacade = systemConfigFacade;
     }
 
     @Transactional
@@ -88,7 +94,8 @@ public class UserService {
     public void recordUnpaidStrike(Long userId) {
         User user = findById(userId);
         user.setUnpaidStrikesCount(user.getUnpaidStrikesCount() + 1);
-        if (user.getUnpaidStrikesCount() >= 3) {
+        int maxStrikes = (systemConfigFacade != null) ? systemConfigFacade.getMaxUnpaidStrikes() : 3;
+        if (user.getUnpaidStrikesCount() >= maxStrikes) {
             user.setStatus(UserStatus.RESTRICTED_BIDDING);
         }
         userRepository.save(user);

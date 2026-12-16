@@ -23,6 +23,9 @@ public class Auction extends BaseEntity {
     @Column(name = "buy_it_now_price")
     private Long buyItNowPrice;
 
+    @Column(name = "shipping_fee", nullable = false)
+    private long shippingFee = 0L;
+
     @Column(name = "is_reserve_met", nullable = false)
     private boolean isReserveMet = false;
 
@@ -89,6 +92,9 @@ public class Auction extends BaseEntity {
     public void setBuyItNowPrice(Long buyItNowPrice) {
         this.buyItNowPrice = buyItNowPrice;
     }
+
+    public long getShippingFee() { return shippingFee; }
+    public void setShippingFee(long shippingFee) { this.shippingFee = shippingFee; }
 
     public boolean isReserveMet() {
         return isReserveMet;

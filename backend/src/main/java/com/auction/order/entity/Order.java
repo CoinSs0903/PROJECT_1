@@ -27,6 +27,9 @@ public class Order extends BaseEntity {
     @Column(name = "shipping_fee", nullable = false)
     private long shippingFee = 0L;
 
+    @Column(name = "shipping_fee_confirmed", nullable = false)
+    private boolean shippingFeeConfirmed = true;
+
     @Column(name = "total_amount", nullable = false)
     private long totalAmount;
 
@@ -91,6 +94,14 @@ public class Order extends BaseEntity {
 
     public void setShippingFee(long shippingFee) {
         this.shippingFee = shippingFee;
+    }
+
+    public boolean isShippingFeeConfirmed() {
+        return shippingFeeConfirmed;
+    }
+
+    public void setShippingFeeConfirmed(boolean shippingFeeConfirmed) {
+        this.shippingFeeConfirmed = shippingFeeConfirmed;
     }
 
     public long getTotalAmount() {

@@ -96,7 +96,7 @@ public class ProxyBiddingService {
         // Validate minimum required bid
         long minBid = (auction.getBidCount() == 0)
                 ? auction.getStartingPrice()
-                : (auction.getCurrentPrice() + auction.getStepPrice());
+                : (auction.getCurrentPrice() + MoneyUtil.calculateBidIncrement(auction.getCurrentPrice()));
 
         if (maxAmount < minBid) {
             throw new IllegalArgumentException("Mức giá tối đa bạn đặt (" + MoneyUtil.formatVnd(maxAmount)
@@ -124,6 +124,7 @@ public class ProxyBiddingService {
             }
 
             auction.setCurrentPrice(newPrice);
+            auction.setStepPrice(MoneyUtil.calculateBidIncrement(newPrice));
             auction.setHighestBidderId(bidderId);
             auction.setBidCount(auction.getBidCount() + 1);
             auctionRepository.save(auction);
@@ -162,6 +163,7 @@ public class ProxyBiddingService {
                 auction.setReserveMet(true);
                 if (auction.getCurrentPrice() < auction.getReservePrice()) {
                     auction.setCurrentPrice(auction.getReservePrice());
+                    auction.setStepPrice(MoneyUtil.calculateBidIncrement(auction.getCurrentPrice()));
                     Bid autoBid = new Bid();
                     autoBid.setAuctionId(auctionId);
                     autoBid.setBidderId(bidderId);
@@ -189,7 +191,7 @@ public class ProxyBiddingService {
 
         if (maxAmount > maxL) {
             // New bidder beats the existing leader!
-            long newPrice = Math.min(maxAmount, maxL + auction.getStepPrice());
+            long newPrice = Math.min(maxAmount, maxL + MoneyUtil.calculateBidIncrement(maxL));
             if (auction.getReservePrice() != null && maxAmount >= auction.getReservePrice()) {
                 auction.setReserveMet(true);
                 if (newPrice < auction.getReservePrice()) {
@@ -204,6 +206,7 @@ public class ProxyBiddingService {
             proxyBidRepository.save(newProxy);
 
             auction.setCurrentPrice(newPrice);
+            auction.setStepPrice(MoneyUtil.calculateBidIncrement(newPrice));
             auction.setHighestBidderId(bidderId);
             auction.setBidCount(auction.getBidCount() + 1);
             auctionRepository.save(auction);
@@ -232,7 +235,7 @@ public class ProxyBiddingService {
                     auction.isReserveMet(), true);
         } else {
             // Existing leader wins automatically!
-            long newPrice = Math.min(maxL, maxAmount + auction.getStepPrice());
+            long newPrice = Math.min(maxL, maxAmount + MoneyUtil.calculateBidIncrement(maxAmount));
             if (auction.getReservePrice() != null && maxL >= auction.getReservePrice()) {
                 auction.setReserveMet(true);
                 if (newPrice < auction.getReservePrice()) {
@@ -263,6 +266,7 @@ public class ProxyBiddingService {
             bidRepository.save(autoBid);
 
             auction.setCurrentPrice(newPrice);
+            auction.setStepPrice(MoneyUtil.calculateBidIncrement(newPrice));
             auction.setBidCount(auction.getBidCount() + 2);
             auctionRepository.save(auction);
 
@@ -324,7 +328,7 @@ public class ProxyBiddingService {
             long newPrice = auction.getStartingPrice();
             if (remaining.size() > 1) {
                 ProxyBid secondLeader = remaining.get(1);
-                newPrice = Math.min(topLeader.getMaxAmount(), secondLeader.getMaxAmount() + auction.getStepPrice());
+                newPrice = Math.min(topLeader.getMaxAmount(), secondLeader.getMaxAmount() + MoneyUtil.calculateBidIncrement(secondLeader.getMaxAmount()));
             }
 
             if (auction.getReservePrice() != null && topLeader.getMaxAmount() >= auction.getReservePrice()) {
@@ -336,8 +340,10 @@ public class ProxyBiddingService {
                 auction.setReserveMet(false);
             }
             auction.setCurrentPrice(newPrice);
+            auction.setStepPrice(MoneyUtil.calculateBidIncrement(newPrice));
         }
 
+        auction.setStepPrice(MoneyUtil.calculateBidIncrement(auction.getCurrentPrice()));
         auction.setBidCount(Math.max(0, auction.getBidCount() - 1));
         auctionRepository.save(auction);
 

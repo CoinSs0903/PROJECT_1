@@ -43,6 +43,7 @@ public class SecurityConfig {
                     "/css/**",
                     "/js/**",
                     "/images/**",
+                    "/uploads/**",
                     "/ws-auction/**",
                     "/api/categories/**",
                     "/api/auctions/**"
@@ -53,7 +54,11 @@ public class SecurityConfig {
             .formLogin(form -> form
                 .loginPage("/login")
                 .loginProcessingUrl("/login")
-                .defaultSuccessUrl("/", true)
+                .successHandler((request, response, authentication) -> {
+                    boolean isAdmin = authentication.getAuthorities().stream()
+                            .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
+                    response.sendRedirect(request.getContextPath() + (isAdmin ? "/admin" : "/"));
+                })
                 .failureUrl("/login?error=true")
                 .permitAll()
             )

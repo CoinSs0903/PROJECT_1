@@ -6,59 +6,51 @@
 <body>
 <div th:fragment="content">
     <div class="sakai-panel mb-3">
-        <div class="sakai-panel-header">
+        <div class="sakai-panel-header flex-wrap gap-2">
             <h2 class="sakai-panel-title">
-                <i class="bi bi-shield-lock-fill text-danger me-1"></i> Bảng Điều Khiển Quản Trị (Admin)
+                <i class="bi bi-shield-lock-fill text-danger me-1"></i> Trung Tâm Kiểm Duyệt &amp; Điều Phối Đấu Giá (Admin)
             </h2>
-            <span class="text-muted small">Theo dõi doanh thu phí sàn, quản lý tài khoản, giải quyết khiếu nại &amp; kiểm toán</span>
         </div>
         <div class="sakai-panel-body">
-            <!-- 4 Stats Cards -->
             <div class="row g-3">
-                <div class="col-sm-6 col-lg-3">
-                    <div class="card p-3 h-100">
-                        <div class="d-flex justify-content-between align-items-center">
-                            <div>
-                                <span class="text-muted small d-block">Tổng Người Dùng</span>
-                                <h3 class="fw-bold text-primary mb-0" th:text="${totalUsers}">0</h3>
-                            </div>
-                            <div class="fs-2 text-primary"><i class="bi bi-people-fill"></i></div>
-                        </div>
+                <div class="col-sm-6 col-xl-2">
+                    <div class="card p-3 h-100 border-warning">
+                        <span class="text-muted small d-block">Chờ Kiểm Duyệt</span>
+                        <h3 class="fw-bold text-danger mb-0" th:text="${pendingCount}">0</h3>
                     </div>
                 </div>
-
-                <div class="col-sm-6 col-lg-3">
+                <div class="col-sm-6 col-xl-2">
                     <div class="card p-3 h-100">
-                        <div class="d-flex justify-content-between align-items-center">
-                            <div>
-                                <span class="text-muted small d-block">Tổng Phiên Đấu Giá</span>
-                                <h3 class="fw-bold text-success mb-0" th:text="${totalAuctions}">0</h3>
-                            </div>
-                            <div class="fs-2 text-success"><i class="bi bi-hammer"></i></div>
-                        </div>
+                        <span class="text-muted small d-block">Kho Mặt Hàng</span>
+                        <h3 class="fw-bold text-dark mb-0" th:text="${totalItems}">0</h3>
                     </div>
                 </div>
-
-                <div class="col-sm-6 col-lg-3">
+                <div class="col-sm-6 col-xl-2">
                     <div class="card p-3 h-100">
-                        <div class="d-flex justify-content-between align-items-center">
-                            <div>
-                                <span class="text-muted small d-block">Tổng Đơn Hàng</span>
-                                <h3 class="fw-bold text-warning mb-0" th:text="${totalOrders}">0</h3>
-                            </div>
-                            <div class="fs-2 text-warning"><i class="bi bi-receipt-cutoff"></i></div>
-                        </div>
+                        <span class="text-muted small d-block">Tổng Phiên</span>
+                        <h3 class="fw-bold text-success mb-0" th:text="${totalAuctions}">0</h3>
                     </div>
                 </div>
-
-                <div class="col-sm-6 col-lg-3">
+                <div class="col-sm-6 col-xl-2">
+                    <div class="card p-3 h-100">
+                        <span class="text-muted small d-block">Tổng Đơn Hàng</span>
+                        <h3 class="fw-bold text-primary mb-0" th:text="${totalOrders}">0</h3>
+                    </div>
+                </div>
+                <div class="col-sm-6 col-xl-2">
+                    <div class="card p-3 h-100 border-primary">
+                        <span class="text-muted small d-block">Quỹ Bảo Chứng Đang Giữ</span>
+                        <h5 class="fw-bold text-primary mb-0" th:text="${T(com.auction.common.util.MoneyUtil).formatVnd(escrowHoldingAmount)}">0 ₫</h5>
+                    </div>
+                </div>
+                <div class="col-sm-6 col-xl-2">
                     <div class="card p-3 h-100">
                         <div class="d-flex justify-content-between align-items-center">
                             <div>
-                                <span class="text-muted small d-block">Doanh Thu Phí Sàn (5%)</span>
-                                <h4 class="fw-bold text-danger mb-0" th:text="${T(com.auction.common.util.MoneyUtil).formatVnd(systemRevenue)}">0 ₫</h4>
+                                <span class="text-muted small d-block" th:text="${'Doanh Thu Phí Sàn (' + platformFeePercent + '%)'}">Doanh Thu Phí Sàn</span>
+                                <h5 class="fw-bold text-danger mb-0" th:text="${T(com.auction.common.util.MoneyUtil).formatVnd(systemRevenue)}">0 ₫</h5>
                             </div>
-                            <div class="fs-2 text-danger"><i class="bi bi-cash-stack"></i></div>
+                            <div class="fs-4 text-danger"><i class="bi bi-cash-stack"></i></div>
                         </div>
                     </div>
                 </div>
@@ -66,33 +58,373 @@
         </div>
     </div>
 
-    <!-- Management Tabs -->
+    <!-- Admin Workspace Tabs -->
     <div class="card">
-        <div class="card-header bg-white border-bottom">
-            <ul class="nav nav-tabs card-header-tabs" id="adminTabs" role="tablist">
-                <li class="nav-item" role="presentation">
-                    <button class="nav-link active fw-bold" id="users-tab" data-bs-toggle="tab" data-bs-target="#users" type="button" role="tab">
-                        <i class="bi bi-person-gear me-1"></i> Quản Lý Người Dùng (<span th:text="${#lists.size(users)}">0</span>)
-                    </button>
-                </li>
-                <li class="nav-item" role="presentation">
-                    <button class="nav-link fw-bold" id="complaints-tab" data-bs-toggle="tab" data-bs-target="#complaints" type="button" role="tab">
-                        <i class="bi bi-exclamation-octagon me-1"></i> Khiếu Nại Chờ Xử Lý (<span th:text="${#lists.size(complaints)}">0</span>)
-                    </button>
-                </li>
-                <li class="nav-item" role="presentation">
-                    <button class="nav-link fw-bold" id="audit-tab" data-bs-toggle="tab" data-bs-target="#audit" type="button" role="tab">
-                        <i class="bi bi-journal-text me-1"></i> Nhật Ký Kiểm Toán (Audit Logs)
-                    </button>
-                </li>
-            </ul>
-        </div>
 
         <div class="card-body p-3 tab-content" id="adminTabsContent">
-            <!-- Tab 1: Users & Unpaid Strikes -->
-            <div class="tab-pane fade show active" id="users" role="tabpanel">
+            <!-- TAB 1: KIỂM DUYỆT MẶT HÀNG & XẾP LỊCH KHÔNG TRÙNG GIỜ (#pending) -->
+            <div class="tab-pane fade show active" id="pending" role="tabpanel">
+                <!-- Bảng Lịch Các Phiên Đang Chạy / Đã Lên Lịch Để Admin Đối Chiếu Tránh Trùng -->
+                <div class="card p-3 mb-3 bg-light">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <h6 class="fw-bold mb-0"><i class="bi bi-calendar-range text-primary me-1"></i> Khung Giờ Các Mặt Hàng Đang Chiếm Lịch Trên Sàn (<span th:text="${#lists.size(activeScheduleRows)}">0</span>)</h6>
+                    </div>
+                    <div th:if="${#lists.isEmpty(activeScheduleRows)}" class="small text-success fw-semibold">
+                        Hiện chưa có phiên nào đang mở hoặc hẹn giờ — mọi khung giờ đều đang trống!
+                    </div>
+                    <div th:unless="${#lists.isEmpty(activeScheduleRows)}" class="table-responsive" style="max-height: 180px; overflow-y: auto;">
+                        <table class="table table-sm table-bordered bg-white mb-0 small">
+                            <thead>
+                            <tr>
+                                <th>Phiên</th>
+                                <th>Mặt hàng</th>
+                                <th>Danh mục</th>
+                                <th>Trạng thái</th>
+                                <th>Bắt đầu</th>
+                                <th>Kết thúc</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            <tr th:each="s : ${activeScheduleRows}">
+                                <td class="fw-bold" th:text="${'#' + s.id}">#1</td>
+                                <td th:text="${s.itemTitle}">Tên hàng</td>
+                                <td><span class="badge bg-secondary" th:text="${s.categoryName}">Danh mục</span></td>
+                                <td>
+                                    <span class="badge" th:classappend="${s.status.name() == 'ACTIVE'} ? 'bg-success' : 'bg-info text-dark'" th:text="${s.status}">ACTIVE</span>
+                                </td>
+                                <td th:text="${T(com.auction.common.util.DateTimeUtil).formatDateTime(s.startTime)}">01/01/2026</td>
+                                <td class="fw-semibold text-danger" th:text="${T(com.auction.common.util.DateTimeUtil).formatDateTime(s.endTime)}">02/01/2026</td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Danh sách bài đăng chờ duyệt -->
+                <div th:if="${#lists.isEmpty(pendingRows)}" class="text-center py-5 text-muted">
+                    <i class="bi bi-check2-all fs-1 text-success d-block mb-2"></i>
+                    Hiện không có bài đăng đấu giá nào đang chờ kiểm duyệt.
+                </div>
+
+                <div th:unless="${#lists.isEmpty(pendingRows)}" class="d-flex flex-column gap-3">
+                    <div class="card border-warning p-3" th:each="p : ${pendingRows}">
+                        <div class="row g-3 align-items-start">
+                            <!-- Thông tin mặt hàng từ Seller -->
+                            <div class="col-lg-6">
+                                <div class="d-flex gap-3">
+                                    <img th:if="${p.itemImageUrl != null}" th:src="${p.itemImageUrl}" alt="Ảnh mặt hàng" class="border bg-light" style="width: 110px; height: 110px; object-fit: cover; flex-shrink: 0;">
+                                    <div class="min-w-0">
+                                        <div class="d-flex flex-wrap gap-1 mb-1">
+                                            <span class="badge bg-warning text-dark">CHỜ DUYỆT #<span th:text="${p.id}">1</span></span>
+                                            <span class="badge bg-primary" th:text="${p.categoryName}">Danh mục</span>
+                                            <span class="badge bg-secondary" th:text="${p.itemCondition}">NEW</span>
+                                        </div>
+                                        <h5 class="fw-bold mb-1" th:text="${p.itemTitle}">Tên sản phẩm</h5>
+                                        <div class="small text-muted mb-2">
+                                            Người bán: <strong class="text-dark" th:text="${p.sellerUsername}">seller1</strong>
+                                            • <a th:href="@{'/items/' + ${p.itemId}}" class="text-primary text-decoration-underline">Xem chi tiết mặt hàng &amp; album ảnh</a>
+                                        </div>
+                                        <p class="small text-muted mb-2" style="max-height: 60px; overflow-y: auto;" th:text="${p.itemDescription}">Mô tả sản phẩm...</p>
+                                        <div class="d-flex flex-wrap gap-3 small bg-light border p-2">
+                                            <div>Khởi điểm: <strong class="text-danger" th:text="${T(com.auction.common.util.MoneyUtil).formatVnd(p.startingPrice)}">0 ₫</strong></div>
+                                            <div>Bước giá: <strong th:text="${T(com.auction.common.util.MoneyUtil).formatVnd(p.stepPrice)}">10.000 ₫</strong></div>
+                                            <div th:if="${p.reservePrice != null}">Giá sàn ẩn: <strong th:text="${T(com.auction.common.util.MoneyUtil).formatVnd(p.reservePrice)}">0 ₫</strong></div>
+                                            <div th:if="${p.buyItNowPrice != null}">Mua ngay: <strong class="text-primary" th:text="${T(com.auction.common.util.MoneyUtil).formatVnd(p.buyItNowPrice)}">0 ₫</strong></div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Khung Xếp Lịch Không Trùng Giờ & Phê Duyệt / Từ Chối -->
+                            <div class="col-lg-6">
+                                <div class="border p-3 bg-light">
+                                    <h6 class="fw-bold text-primary mb-1"><i class="bi bi-clock-history me-1"></i> Xếp Lịch &amp; Phê Duyệt Đăng Bài</h6>
+                                    <div class="small text-success mb-2" th:text="${p.conflictHint}">Gợi ý giờ trống...</div>
+
+                                    <form th:action="@{'/admin/auctions/' + ${p.id} + '/approve'}" method="post" class="mb-3">
+                                        <div class="row g-2 mb-2">
+                                            <div class="col-sm-6">
+                                                <label class="form-label small fw-semibold mb-1">Thời điểm mở phiên</label>
+                                                <input type="datetime-local" name="startTime" class="form-control form-control-sm" th:value="${p.suggestedStartInput}" required>
+                                            </div>
+                                            <div class="col-sm-6">
+                                                <label class="form-label small fw-semibold mb-1">Thời lượng diễn ra</label>
+                                                <select name="durationHours" class="form-select form-select-sm">
+                                                    <option value="1" th:selected="${p.suggestedDurationHours == 1}">1 giờ</option>
+                                                    <option value="2" th:selected="${p.suggestedDurationHours == 2}">2 giờ</option>
+                                                    <option value="6" th:selected="${p.suggestedDurationHours == 6}">6 giờ</option>
+                                                    <option value="12" th:selected="${p.suggestedDurationHours == 12}">12 giờ</option>
+                                                    <option value="24" th:selected="${p.suggestedDurationHours == 24}">1 ngày (24 giờ)</option>
+                                                    <option value="72" th:selected="${p.suggestedDurationHours == 72}">3 ngày (72 giờ)</option>
+                                                    <option value="120" th:selected="${p.suggestedDurationHours == 120}">5 ngày</option>
+                                                    <option value="168" th:selected="${p.suggestedDurationHours == 168}">7 ngày</option>
+                                                </select>
+                                            </div>
+                                            <div class="col-12">
+                                                <label class="form-label small fw-semibold mb-1">Quy tắc chống trùng khung giờ</label>
+                                                <select name="conflictPolicy" class="form-select form-select-sm">
+                                                    <option value="SAME_CATEGORY" selected>Không trùng giờ với mặt hàng cùng danh mục (Khuyên dùng)</option>
+                                                    <option value="ALL_FLOOR">Không trùng giờ với bất kỳ mặt hàng nào trên toàn sàn</option>
+                                                    <option value="ALLOW_OVERLAP">Cho phép mở song song ngay lập tức</option>
+                                                </select>
+                                            </div>
+                                        </div>
+                                        <div class="d-flex flex-wrap gap-2">
+                                            <button type="submit" name="autoSlot" value="false" class="btn btn-primary btn-sm fw-bold">
+                                                <i class="bi bi-check2-circle me-1"></i> Duyệt Theo Lịch Đã Chọn
+                                            </button>
+                                            <button type="submit" name="autoSlot" value="true" class="btn btn-success btn-sm fw-bold">
+                                                <i class="bi bi-magic me-1"></i> Tự Xếp Giờ Trống &amp; Duyệt
+                                            </button>
+                                        </div>
+                                    </form>
+
+                                    <form th:action="@{'/admin/auctions/' + ${p.id} + '/reject'}" method="post" class="border-top pt-2">
+                                        <div class="input-group input-group-sm">
+                                            <input type="text" name="rejectionReason" class="form-control" placeholder="Nhập lý do nếu từ chối mặt hàng này..." required>
+                                            <button type="submit" class="btn btn-outline-danger fw-semibold">Từ Chối</button>
+                                        </div>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 2: TẤT CẢ PHIÊN ĐẤU GIÁ (#auctions) -->
+            <div class="tab-pane fade" id="auctions" role="tabpanel">
+                <div th:if="${#lists.isEmpty(auctionRows)}" class="text-center py-4 text-muted">
+                    Chưa có phiên đấu giá nào trên hệ thống.
+                </div>
+                <div th:unless="${#lists.isEmpty(auctionRows)}" class="table-responsive">
+                    <table class="table table-hover align-middle mb-0 small">
+                        <thead>
+                        <tr>
+                            <th>Mã</th>
+                            <th>Mặt hàng đấu giá</th>
+                            <th>Người bán</th>
+                            <th>Giá KĐ / Hiện tại</th>
+                            <th>Lượt bid</th>
+                            <th>Lịch mở → đóng</th>
+                            <th>Trạng thái</th>
+                            <th class="text-end">Thao tác</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr th:each="a : ${auctionRows}">
+                            <td class="fw-bold" th:text="${'#' + a.id}">#1</td>
+                            <td>
+                                <div class="d-flex align-items-center gap-2">
+                                    <img th:if="${a.itemImageUrl != null}" th:src="${a.itemImageUrl}" alt="img" class="border" style="width: 46px; height: 46px; object-fit: cover;">
+                                    <div>
+                                        <div class="fw-bold text-dark" th:text="${a.itemTitle}">Tên sản phẩm</div>
+                                        <span class="badge bg-secondary" th:text="${a.categoryName}">Danh mục</span>
+                                    </div>
+                                </div>
+                            </td>
+                            <td><strong th:text="${a.sellerUsername}">seller</strong></td>
+                            <td>
+                                <div class="text-muted" th:text="${'KĐ: ' + T(com.auction.common.util.MoneyUtil).formatVnd(a.startingPrice)}">0 ₫</div>
+                                <div class="fw-bold text-danger" th:text="${'HT: ' + T(com.auction.common.util.MoneyUtil).formatVnd(a.currentPrice)}">0 ₫</div>
+                            </td>
+                            <td><strong th:text="${a.bidCount}">0</strong></td>
+                            <td>
+                                <div th:text="${'Mở: ' + T(com.auction.common.util.DateTimeUtil).formatDateTime(a.startTime)}"></div>
+                                <div class="text-muted" th:text="${'Đóng: ' + T(com.auction.common.util.DateTimeUtil).formatDateTime(a.endTime)}"></div>
+                            </td>
+                            <td>
+                                <span class="badge"
+                                      th:classappend="${a.status.name() == 'ACTIVE'} ? 'bg-success' : (${a.status.name() == 'PENDING_APPROVAL'} ? 'bg-warning text-dark' : (${a.status.name() == 'SCHEDULED'} ? 'bg-info text-dark' : (${a.status.name() == 'ENDED_SOLD'} ? 'bg-primary' : (${a.status.name() == 'REJECTED' or a.status.name() == 'CANCELED'} ? 'bg-danger' : 'bg-secondary'))))"
+                                      th:text="${a.status}">ACTIVE</span>
+                            </td>
+                            <td class="text-end">
+                                <div class="d-inline-flex gap-1 flex-wrap justify-content-end">
+                                    <a th:href="@{'/auctions/' + ${a.id}}" class="btn btn-outline-primary btn-sm">Xem Phiên</a>
+                                    <a th:href="@{'/items/' + ${a.itemId}}" class="btn btn-outline-secondary btn-sm">Mặt Hàng</a>
+                                    <form th:if="${a.status.name() == 'ACTIVE' or a.status.name() == 'SCHEDULED'}"
+                                          th:action="@{'/admin/auctions/' + ${a.id} + '/cancel'}" method="post" class="d-inline"
+                                          onsubmit="return confirm('Đình chỉ phiên đấu giá này?');">
+                                        <input type="hidden" name="reason" value="Quản trị viên đình chỉ phiên">
+                                        <button type="submit" class="btn btn-outline-danger btn-sm">Đình chỉ</button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- TAB 3: KHO MẶT HÀNG TÍCH HỢP KIỂM DUYỆT & XẾP LỊCH TRỰC TIẾP (#items) -->
+            <div class="tab-pane fade" id="items" role="tabpanel">
+                <div th:if="${#lists.isEmpty(itemRows)}" class="text-center py-4 text-muted">
+                    Chưa có mặt hàng nào được đăng lên hệ thống.
+                </div>
+                <div th:unless="${#lists.isEmpty(itemRows)}" class="table-responsive">
+                    <table class="table table-hover align-middle mb-0 small">
+                        <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Ảnh &amp; Tên mặt hàng</th>
+                            <th>Người bán</th>
+                            <th>Trạng thái đấu giá</th>
+                            <th>Kiểm duyệt &amp; Lên lịch trực tiếp trên mặt hàng</th>
+                            <th class="text-end">Thao tác</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr th:each="it : ${itemRows}">
+                            <td class="fw-bold" th:text="${'#' + it.id}">#1</td>
+                            <td>
+                                <div class="d-flex align-items-center gap-2">
+                                    <img th:if="${it.imageUrl != null}" th:src="${it.imageUrl}" alt="img" class="border" style="width: 52px; height: 52px; object-fit: cover;">
+                                    <div>
+                                        <div class="fw-bold text-dark" th:text="${it.title}">Tên mặt hàng</div>
+                                        <span class="badge bg-secondary" th:text="${it.categoryName}">Danh mục</span>
+                                        <span class="text-muted" th:text="${it.conditionName}">NEW</span>
+                                        <div class="text-muted" style="font-size: 0.75rem;" th:text="${T(com.auction.common.util.DateTimeUtil).formatDateTime(it.createdAt)}"></div>
+                                    </div>
+                                </div>
+                            </td>
+                            <td><strong th:text="${it.sellerUsername}">seller1</strong></td>
+                            <td>
+                                <span class="badge"
+                                      th:classappend="${it.latestAuctionStatus == 'ACTIVE'} ? 'bg-success' : (${it.latestAuctionStatus == 'PENDING_APPROVAL'} ? 'bg-warning text-dark' : (${it.latestAuctionStatus == 'SCHEDULED'} ? 'bg-primary' : (${it.latestAuctionStatus == 'REJECTED'} ? 'bg-danger' : 'bg-info text-dark')))"
+                                      th:text="${it.latestAuctionStatus}">CHƯA GỬI ĐẤU GIÁ</span>
+                            </td>
+                            <td style="min-width: 340px;">
+                                <!-- Cho phép Admin duyệt & xếp lịch ngay tại bảng Mặt Hàng nếu chưa mở phiên hoặc đang chờ duyệt -->
+                                <div th:if="${it.latestAuctionStatus != 'ACTIVE' and it.latestAuctionStatus != 'SCHEDULED' and it.latestAuctionStatus != 'ENDED_SOLD'}">
+                                    <form th:action="@{'/admin/items/' + ${it.id} + '/approve-schedule'}" method="post" class="row g-1 align-items-center">
+                                        <div class="col-sm-4" th:if="${it.latestAuctionStatus == 'CHƯA GỬI ĐẤU GIÁ'}">
+                                            <input type="number" name="startingPrice" class="form-control form-control-sm" value="100000" min="0" step="10000" title="Giá khởi điểm (VNĐ)" placeholder="Giá KĐ">
+                                        </div>
+                                        <div th:class="${it.latestAuctionStatus == 'CHƯA GỬI ĐẤU GIÁ' ? 'col-sm-5' : 'col-sm-7'}">
+                                            <input type="datetime-local" name="startTime" class="form-control form-control-sm" th:value="${it.suggestedStartInput}" title="Giờ mở phiên gợi ý không trùng">
+                                        </div>
+                                        <div class="col-sm-3">
+                                            <select name="durationHours" class="form-select form-select-sm" title="Thời lượng">
+                                                <option value="2">2h</option>
+                                                <option value="6">6h</option>
+                                                <option value="24" selected>1 ngày</option>
+                                                <option value="72">3 ngày</option>
+                                            </select>
+                                        </div>
+                                        <input type="hidden" name="conflictPolicy" value="SAME_CATEGORY">
+                                        <div class="col-12 d-flex gap-1 mt-1">
+                                            <button type="submit" name="autoSlot" value="false" class="btn btn-primary btn-sm py-0 px-2 fw-semibold">
+                                                <i class="bi bi-check2-circle"></i> Duyệt Lịch Này
+                                            </button>
+                                            <button type="submit" name="autoSlot" value="true" class="btn btn-success btn-sm py-0 px-2 fw-semibold">
+                                                <i class="bi bi-magic"></i> Tự Xếp Giờ Trống
+                                            </button>
+                                        </div>
+                                    </form>
+                                </div>
+                                <div th:if="${it.latestAuctionStatus == 'ACTIVE' or it.latestAuctionStatus == 'SCHEDULED' or it.latestAuctionStatus == 'ENDED_SOLD'}" class="text-success small fw-semibold">
+                                    <i class="bi bi-check-circle-fill me-1"></i> Đã kiểm duyệt &amp; có phiên trên sàn
+                                </div>
+                            </td>
+                            <td class="text-end">
+                                <div class="d-inline-flex gap-1 flex-wrap justify-content-end">
+                                    <a th:href="@{'/items/' + ${it.id}}" class="btn btn-outline-primary btn-sm">Xem Mặt Hàng</a>
+                                    <a th:if="${it.latestAuctionId != null}" th:href="@{'/auctions/' + ${it.latestAuctionId}}" class="btn btn-outline-secondary btn-sm">Xem Phiên</a>
+                                    <form th:if="${it.canDelete}" th:action="@{'/admin/items/' + ${it.id} + '/delete'}" method="post" class="d-inline"
+                                          onsubmit="return confirm('Xóa mặt hàng nháp/lỗi này khỏi hệ thống?');">
+                                        <button type="submit" class="btn btn-outline-danger btn-sm" title="Xóa mặt hàng chưa có giao dịch">Xóa</button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- TAB 4: ĐƠN HÀNG (#orders) -->
+            <div class="tab-pane fade" id="orders" role="tabpanel">
+                <div th:if="${#lists.isEmpty(orderRows)}" class="text-center py-4 text-muted">
+                    Chưa có đơn hàng nào phát sinh.
+                </div>
+                <div th:unless="${#lists.isEmpty(orderRows)}" class="table-responsive">
+                    <table class="table table-hover align-middle mb-0 small">
+                        <thead>
+                        <tr>
+                            <th>Mã đơn</th>
+                            <th>Mặt hàng</th>
+                            <th>Mua / Bán</th>
+                            <th>Giá hàng &amp; Tổng tiền</th>
+                            <th>Ấn định Phí Vận Chuyển (Admin)</th>
+                            <th>Trạng thái</th>
+                            <th class="text-end">Điều phối</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr th:each="o : ${orderRows}">
+                            <td class="fw-bold" th:text="${'#' + o.id}">#1</td>
+                            <td>
+                                <div class="d-flex align-items-center gap-2">
+                                    <img th:if="${o.itemImageUrl != null}" th:src="${o.itemImageUrl}" alt="img" class="border" style="width: 42px; height: 42px; object-fit: cover;">
+                                    <div>
+                                        <div class="fw-semibold" th:text="${o.itemTitle}">Mặt hàng</div>
+                                        <div class="text-muted" style="font-size: 0.75rem;" th:if="${o.shippingAddress != null and !#strings.isEmpty(o.shippingAddress)}" th:text="${'Đ/c: ' + o.shippingAddress}"></div>
+                                    </div>
+                                </div>
+                            </td>
+                            <td>
+                                <div>Mua: <strong th:text="${o.buyerUsername}">buyer</strong></div>
+                                <div>Bán: <strong th:text="${o.sellerUsername}">seller</strong></div>
+                            </td>
+                            <td>
+                                <div class="text-muted" th:text="${'Hàng: ' + T(com.auction.common.util.MoneyUtil).formatVnd(o.finalPrice)}"></div>
+                                <div class="text-muted" th:if="${o.shippingFeeConfirmed}" th:text="${'Ship: +' + T(com.auction.common.util.MoneyUtil).formatVnd(o.shippingFee)}"></div>
+                                <div class="fw-bold text-danger" th:text="${'Tổng: ' + T(com.auction.common.util.MoneyUtil).formatVnd(o.totalAmount)}">0 ₫</div>
+                            </td>
+                            <td style="min-width: 250px;">
+                                <div th:if="${o.status == 'AWAITING_PAYMENT'}">
+                                    <form th:action="@{'/admin/orders/' + ${o.id} + '/shipping-fee'}" method="post" class="input-group input-group-sm">
+                                        <input type="number" name="shippingFee" class="form-control" min="0" step="1000"
+                                               th:value="${o.shippingFeeConfirmed ? o.shippingFee : 30000}" placeholder="Nhập phí ship" required>
+                                        <button type="submit" class="btn btn-primary fw-semibold">
+                                            <i class="bi bi-send-check me-1"></i><span th:text="${o.shippingFeeConfirmed ? 'Cập Nhật &amp; Báo' : 'Chốt Ship &amp; Báo'}">Chốt Ship &amp; Báo</span>
+                                        </button>
+                                    </form>
+                                    <small th:unless="${o.shippingFeeConfirmed}" class="text-warning fw-semibold d-block mt-1">
+                                        <i class="bi bi-hourglass-split"></i> Đang chờ Admin chốt phí ship
+                                    </small>
+                                    <small th:if="${o.shippingFeeConfirmed}" class="text-success d-block mt-1">
+                                        <i class="bi bi-check2-circle"></i> Đã báo 2 bên, chờ người mua chuyển tiền
+                                    </small>
+                                </div>
+                                <div th:unless="${o.status == 'AWAITING_PAYMENT'}" class="text-muted">
+                                    Phí ship: <strong th:text="${T(com.auction.common.util.MoneyUtil).formatVnd(o.shippingFee)}">0 ₫</strong>
+                                </div>
+                            </td>
+                            <td>
+                                <span class="badge"
+                                      th:classappend="${o.status == 'COMPLETED' or o.status == 'PAID'} ? 'bg-success' : (${o.status == 'AWAITING_PAYMENT'} ? 'bg-warning text-dark' : (${o.status == 'SHIPPED'} ? 'bg-info text-dark' : 'bg-danger'))"
+                                      th:text="${o.status}">AWAITING_PAYMENT</span>
+                            </td>
+                            <td class="text-end">
+                                <div class="d-inline-flex gap-1 flex-wrap justify-content-end">
+                                    <a th:href="@{'/orders/' + ${o.id}}" class="btn btn-outline-primary btn-sm">Chi Tiết</a>
+                                    <form th:if="${o.status == 'SHIPPED'}" th:action="@{'/admin/orders/' + ${o.id} + '/payout'}" method="post" class="d-inline"
+                                          onsubmit="return confirm('Xác nhận hoàn tất đơn hàng và giải ngân gộp (Tiền hàng + Phí vận chuyển) cho Người bán?');">
+                                        <button type="submit" class="btn btn-success btn-sm fw-semibold">Giải Ngân</button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- TAB 5: NGƯỜI DÙNG (#users) -->
+            <div class="tab-pane fade" id="users" role="tabpanel">
                 <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0">
+                    <table class="table table-hover align-middle mb-0 small">
                         <thead>
                         <tr>
                             <th>ID</th>
@@ -113,8 +445,8 @@
                             <td th:text="${u.email}">a@gmail.com</td>
                             <td><span class="badge bg-secondary" th:text="${u.role}">ROLE_USER</span></td>
                             <td>
-                                <span class="badge" th:classappend="${u.unpaidStrikesCount >= 3} ? 'bg-danger' : (${u.unpaidStrikesCount > 0} ? 'bg-warning text-dark' : 'bg-success')"
-                                      th:text="${u.unpaidStrikesCount + ' gậy'}">0 gậy</span>
+                                <span class="badge" th:classappend="${u.unpaidStrikesCount >= maxUnpaidStrikes} ? 'bg-danger' : (${u.unpaidStrikesCount > 0} ? 'bg-warning text-dark' : 'bg-success')"
+                                      th:text="${u.unpaidStrikesCount + ' / ' + maxUnpaidStrikes + ' gậy'}">0 gậy</span>
                             </td>
                             <td>
                                 <span class="badge" th:classappend="${u.status.name() == 'ACTIVE'} ? 'bg-success' : 'bg-danger'" th:text="${u.status}">ACTIVE</span>
@@ -133,7 +465,7 @@
                 </div>
             </div>
 
-            <!-- Tab 2: Complaints -->
+            <!-- TAB 6: KHIẾU NẠI (#complaints) -->
             <div class="tab-pane fade" id="complaints" role="tabpanel">
                 <div th:if="${#lists.isEmpty(complaints)}" class="text-center py-5 text-muted">
                     <i class="bi bi-shield-check fs-1 text-success d-block mb-2"></i>
@@ -146,9 +478,17 @@
                                 <span class="badge bg-warning text-dark" th:text="${c.complaintType}">ITEM_ISSUE</span>
                                 <small class="text-muted" th:text="${T(com.auction.common.util.DateTimeUtil).formatDateTime(c.createdAt)}">01/01/2026</small>
                             </div>
-                            <h6 class="fw-bold mb-1" th:text="${'Đơn hàng #' + c.orderId}">Đơn hàng #1</h6>
-                            <p class="small text-muted mb-3" th:text="${c.reason}">Lý do khiếu nại...</p>
-
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <h6 class="fw-bold mb-0" th:text="${'Đơn hàng #' + c.orderId}">Đơn hàng #1</h6>
+                                <a th:href="@{'/orders/' + ${c.orderId}}" class="btn btn-outline-secondary btn-sm py-0">Xem đơn</a>
+                            </div>
+                            <p class="small text-muted mb-2" th:text="${c.reason}">Lý do khiếu nại...</p>
+                            <div th:if="${c.evidenceUrl != null and !#strings.isEmpty(c.evidenceUrl)}" class="mb-3">
+                                <div class="small fw-semibold mb-1">Bằng chứng đính kèm:</div>
+                                <a th:href="${c.evidenceUrl}" target="_blank">
+                                    <img th:src="${c.evidenceUrl}" alt="Evidence" class="border p-1 bg-light" style="max-height: 120px; max-width: 100%; object-fit: contain;">
+                                </a>
+                            </div>
                             <form th:action="@{'/admin/complaints/' + ${c.id} + '/resolve'}" method="post">
                                 <div class="mb-2">
                                     <input type="text" name="resolutionNote" class="form-control form-control-sm" placeholder="Ghi chú kết luận giải quyết..." required>
@@ -156,7 +496,7 @@
                                 <div class="d-flex justify-content-between align-items-center">
                                     <div class="form-check form-check-inline small">
                                         <input class="form-check-input" type="checkbox" name="refundBuyer" value="true" th:id="${'refund_' + c.id}">
-                                        <label class="form-check-label" th:for="${'refund_' + c.id}">Hoàn tiền cho Buyer</label>
+                                        <label class="form-check-label" th:for="${'refund_' + c.id}">Hoàn tiền bảo chứng cho Buyer</label>
                                     </div>
                                     <button type="submit" class="btn btn-primary btn-sm fw-bold">Giải Quyết</button>
                                 </div>
@@ -166,7 +506,74 @@
                 </div>
             </div>
 
-            <!-- Tab 3: Audit Logs -->
+            <!-- TAB 7: DANH MỤC (#categories) -->
+            <div class="tab-pane fade" id="categories" role="tabpanel">
+                <div class="row g-4">
+                    <div class="col-lg-4">
+                        <div class="card p-3 bg-light">
+                            <h6 class="fw-bold mb-3"><i class="bi bi-plus-square me-1 text-primary"></i> Thêm Danh Mục Mới</h6>
+                            <form th:action="@{/admin/categories}" method="post">
+                                <div class="mb-3">
+                                    <label class="form-label small fw-semibold">Tên danh mục <span class="text-danger">*</span></label>
+                                    <input type="text" name="name" class="form-control form-control-sm" placeholder="vd: Nhạc Cụ & Âm Thanh" required>
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label small fw-semibold">Thứ tự hiển thị</label>
+                                    <input type="number" name="displayOrder" class="form-control form-control-sm" value="10">
+                                </div>
+                                <button type="submit" class="btn btn-primary btn-sm w-100 fw-bold">Thêm Danh Mục</button>
+                            </form>
+                        </div>
+                    </div>
+                    <div class="col-lg-8">
+                        <div class="table-responsive">
+                            <table class="table table-hover align-middle mb-0 small">
+                                <thead>
+                                <tr>
+                                    <th>ID</th>
+                                    <th>Slug</th>
+                                    <th>Tên danh mục &amp; Thứ tự hiển thị</th>
+                                    <th class="text-end">Xóa</th>
+                                </tr>
+                                </thead>
+                                <tbody>
+                                <tr th:each="cat : ${categories}"
+                                    th:with="itemCount=${categoryItemCounts != null and categoryItemCounts.containsKey(cat.id) ? categoryItemCounts.get(cat.id) : 0}">
+                                    <td th:text="${cat.id}">1</td>
+                                    <td>
+                                        <code th:text="${cat.slug}">slug</code>
+                                        <div class="text-muted" style="font-size: 0.72rem;" th:text="${itemCount + ' mặt hàng'}">0 mặt hàng</div>
+                                    </td>
+                                    <td>
+                                        <form th:action="@{'/admin/categories/' + ${cat.id} + '/update'}" method="post" class="row g-2 align-items-center">
+                                            <div class="col-sm-6">
+                                                <input type="text" name="name" class="form-control form-control-sm" th:value="${cat.name}" required>
+                                            </div>
+                                            <div class="col-sm-3">
+                                                <input type="number" name="displayOrder" class="form-control form-control-sm" th:value="${cat.displayOrder}">
+                                            </div>
+                                            <div class="col-sm-3 text-end">
+                                                <button type="submit" class="btn btn-outline-primary btn-sm w-100">Lưu</button>
+                                            </div>
+                                        </form>
+                                    </td>
+                                    <td class="text-end" style="width: 75px;">
+                                        <form th:action="@{'/admin/categories/' + ${cat.id} + '/delete'}" method="post"
+                                              th:attr="data-count=${itemCount}"
+                                              onsubmit="var c = parseInt(this.getAttribute('data-count') || '0', 10); return confirm(c > 0 ? ('Danh mục này đang có ' + c + ' mặt hàng (sẽ được tự động chuyển sang danh mục khác). Bạn có chắc chắn muốn xóa?') : 'Bạn có chắc chắn muốn xóa danh mục này?');">
+                                            <button type="submit" class="btn btn-outline-danger btn-sm w-100"
+                                                    th:title="${itemCount > 0 ? 'Danh mục đang có ' + itemCount + ' mặt hàng' : 'Xóa danh mục này'}">Xóa</button>
+                                        </form>
+                                    </td>
+                                </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 9: AUDIT LOGS (#audit) -->
             <div class="tab-pane fade" id="audit" role="tabpanel">
                 <div class="table-responsive">
                     <table class="table table-sm table-striped align-middle mb-0">
@@ -197,12 +604,20 @@
     <script>
         document.addEventListener('DOMContentLoaded', function () {
             function activateTabFromHash() {
-                const hash = window.location.hash;
-                if (!hash) return;
-                const tabBtn = document.querySelector('#adminTabs button[data-bs-target="' + hash + '"]');
-                if (tabBtn && window.bootstrap) {
-                    bootstrap.Tab.getOrCreateInstance(tabBtn).show();
-                }
+                const hash = window.location.hash || '#pending';
+                if (!document.querySelector('#adminTabsContent > ' + hash)) return;
+                document.querySelectorAll('#adminTabsContent > .tab-pane').forEach(p => {
+                    const on = '#' + p.id === hash;
+                    p.classList.toggle('show', on);
+                    p.classList.toggle('active', on);
+                });
+                document.querySelectorAll('.sakai-nav-list .sakai-nav-link').forEach(link => {
+                    const href = link.getAttribute('href') || '';
+                    if (href.startsWith('/admin')) {
+                        const linkHash = href.includes('#') ? href.substring(href.indexOf('#')) : '#pending';
+                        link.classList.toggle('active', linkHash === hash);
+                    }
+                });
             }
             activateTabFromHash();
             window.addEventListener('hashchange', activateTabFromHash);

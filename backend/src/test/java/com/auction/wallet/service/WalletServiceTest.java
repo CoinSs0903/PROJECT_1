@@ -85,6 +85,15 @@ class WalletServiceTest {
         // Gọi lại lần 2 với cùng key
         walletService.topUp(1L, 100_000L, "KEY_DUP");
         assertEquals(600_000L, walletService.getAvailableBalance(1L));
+
+        // Kiểm tra idempotency khi giải ngân Seller (payoutSeller)
+        walletService.payoutSeller(2L, 99L, 1_000_000L, 5.0, "PAYOUT_99");
+        walletService.payoutSeller(2L, 99L, 1_000_000L, 5.0, "PAYOUT_99");
+        assertEquals(950_000L, walletService.getAvailableBalance(2L));
+
+        // Kiểm tra đúng ví dụ thực tế: hàng 10.000đ + ship 3.000đ -> sàn thu 5% * 10k = 500đ, Seller nhận 9.500đ + 3.000đ = 12.500đ
+        walletService.payoutSeller(3L, 100L, 10_000L, 3_000L, 5.0, "PAYOUT_100");
+        assertEquals(12_500L, walletService.getAvailableBalance(3L));
     }
 
     // --- In-memory test repositories ---

@@ -17,7 +17,7 @@ public class AuditLogService implements AuditLogFacade {
     }
 
     @Override
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Transactional(propagation = Propagation.REQUIRED)
     public void log(String action, Long userId, String entityName, Long entityId, String details) {
         AuditLog auditLog = new AuditLog();
         auditLog.setAction(action);

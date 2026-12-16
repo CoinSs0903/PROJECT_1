@@ -132,7 +132,7 @@ class AuctionServiceTest {
         assertNotNull(created.getId());
         assertEquals(item.getId(), created.getItemId());
         assertEquals(10_000_000L, created.getStartingPrice());
-        assertEquals(500_000L, created.getStepPrice());
+        assertEquals(100_000L, created.getStepPrice()); // Tự động theo bậc <= 10tr: bước giá 100.000đ
         assertEquals(15_000_000L, created.getReservePrice());
         assertEquals(20_000_000L, created.getBuyItNowPrice());
         assertEquals(AuctionStatus.ACTIVE, created.getStatus());

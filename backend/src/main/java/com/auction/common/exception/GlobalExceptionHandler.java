@@ -50,11 +50,26 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public Object handleGeneralException(Exception ex, HttpServletRequest request, Model model) {
+        Throwable root = org.springframework.core.NestedExceptionUtils.getMostSpecificCause(ex);
+        String rootMsg = (root != null && root.getMessage() != null) ? root.getMessage() : ex.getMessage();
+        String friendlyMsg;
+
+        if (ex instanceof org.springframework.transaction.CannotCreateTransactionException
+                || (rootMsg != null && (rootMsg.contains("Communications link failure")
+                || rootMsg.contains("Connection refused")
+                || rootMsg.contains("Connection is not available")))) {
+            friendlyMsg = "Không thể kết nối tới cơ sở dữ liệu MySQL/MariaDB (cổng 3306). "
+                    + "Vui lòng kiểm tra XAMPP Control Panel xem dịch vụ MySQL đã bấm Start chưa, "
+                    + "hoặc chạy lại file start-web.bat để khởi động lại kết nối! (Chi tiết: " + rootMsg + ")";
+        } else {
+            friendlyMsg = "Đã có lỗi xảy ra: " + (rootMsg != null ? rootMsg : ex.getClass().getSimpleName());
+        }
+
         if (isApiRequest(request)) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .body(ApiResponse.error(ErrorCode.INTERNAL_SERVER_ERROR, ex.getMessage()));
+                    .body(ApiResponse.error(ErrorCode.INTERNAL_SERVER_ERROR, friendlyMsg));
         }
-        model.addAttribute("errorMessage", "Đã có lỗi xảy ra: " + ex.getMessage());
+        model.addAttribute("systemErrorDetail", friendlyMsg);
         return "error";
     }
 }

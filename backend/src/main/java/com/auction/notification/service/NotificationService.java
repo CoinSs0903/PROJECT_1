@@ -61,5 +61,14 @@ public class NotificationService implements NotificationFacade {
     public List<Notification> getAllNotifications(Long userId) {
         return notificationRepository.findByUserIdOrderByCreatedAtDesc(userId);
     }
+
+    @Transactional
+    public void markAllAsRead(Long userId) {
+        List<Notification> unread = notificationRepository.findByUserIdAndIsReadFalseOrderByCreatedAtDesc(userId);
+        for (Notification n : unread) {
+            n.setRead(true);
+            notificationRepository.save(n);
+        }
+    }
 }
 

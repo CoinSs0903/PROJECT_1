@@ -15,6 +15,7 @@ import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -34,6 +35,7 @@ public class CatalogService {
     }
 
     @EventListener(ApplicationReadyEvent.class)
+    @org.springframework.core.annotation.Order(1)
     @Transactional
     public void initSampleCategoriesIfEmpty() {
         if (categoryRepository.count() == 0) {
@@ -64,9 +66,33 @@ public class CatalogService {
                 .orElseThrow(() -> new AppException(ErrorCode.CATEGORY_NOT_FOUND));
     }
 
+    private static final String DEFAULT_PLACEHOLDER_URL =
+            "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600&auto=format&fit=crop&q=60";
+
     @Transactional
     public ItemResponseDto createItem(Long sellerId, CreateItemRequest request) {
         Category category = getCategoryById(request.getCategoryId());
+
+        List<String> validExtraUrls = new ArrayList<>();
+        if (request.getAdditionalImageUrls() != null) {
+            for (String url : request.getAdditionalImageUrls()) {
+                if (url != null && !url.isBlank()) {
+                    validExtraUrls.add(url.trim());
+                }
+            }
+        }
+
+        String primaryUrl = (request.getMainImageUrl() != null && !request.getMainImageUrl().isBlank())
+                ? request.getMainImageUrl().trim()
+                : null;
+
+        // Luôn ưu tiên tấm ảnh đầu tiên của người bán làm ảnh đại diện chính
+        if ((primaryUrl == null || DEFAULT_PLACEHOLDER_URL.equals(primaryUrl)) && !validExtraUrls.isEmpty()) {
+            primaryUrl = validExtraUrls.remove(0);
+        }
+        if (primaryUrl == null) {
+            primaryUrl = DEFAULT_PLACEHOLDER_URL;
+        }
 
         Item item = new Item();
         item.setSellerId(sellerId);
@@ -74,29 +100,62 @@ public class CatalogService {
         item.setTitle(request.getTitle());
         item.setDescription(request.getDescription());
         item.setItemCondition(request.getItemCondition());
-        item.setMainImageUrl(request.getMainImageUrl() != null && !request.getMainImageUrl().isBlank()
-                ? request.getMainImageUrl()
-                : "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600&auto=format&fit=crop&q=60");
+        item.setMainImageUrl(primaryUrl);
 
         Item savedItem = itemRepository.save(item);
 
-        if (request.getAdditionalImageUrls() != null) {
-            int order = 1;
-            for (String url : request.getAdditionalImageUrls()) {
-                if (url != null && !url.isBlank()) {
-                    ItemImage img = new ItemImage();
-                    img.setItemId(savedItem.getId());
-                    img.setImageUrl(url);
-                    img.setDisplayOrder(order++);
-                    itemImageRepository.save(img);
-                }
-            }
+        int order = 1;
+        for (String url : validExtraUrls) {
+            ItemImage img = new ItemImage();
+            img.setItemId(savedItem.getId());
+            img.setImageUrl(url);
+            img.setDisplayOrder(order++);
+            itemImageRepository.save(img);
         }
 
         List<String> images = itemImageRepository.findByItemIdOrderByDisplayOrderAsc(savedItem.getId())
                 .stream().map(ItemImage::getImageUrl).collect(Collectors.toList());
 
         return ItemResponseDto.fromEntity(savedItem, category.getName(), images);
+    }
+
+    @Transactional
+    public ItemResponseDto replaceItemImages(Long sellerId, Long itemId, List<String> allImageUrls) {
+        Item item = itemRepository.findById(itemId)
+                .orElseThrow(() -> new AppException(ErrorCode.ITEM_NOT_FOUND));
+        if (!item.getSellerId().equals(sellerId)) {
+            throw new AppException(ErrorCode.ITEM_NOT_OWNED);
+        }
+        List<String> cleaned = new ArrayList<>();
+        if (allImageUrls != null) {
+            for (String u : allImageUrls) {
+                if (u != null && !u.isBlank()) {
+                    cleaned.add(u.trim());
+                }
+            }
+        }
+        if (cleaned.isEmpty()) {
+            throw new AppException(ErrorCode.BAD_REQUEST, "Vui lòng chọn ít nhất 1 ảnh.");
+        }
+
+        // Tấm ảnh đầu tiên làm ảnh đại diện chính
+        item.setMainImageUrl(cleaned.get(0));
+        Item saved = itemRepository.save(item);
+
+        itemImageRepository.deleteByItemId(saved.getId());
+        for (int i = 1; i < cleaned.size(); i++) {
+            ItemImage img = new ItemImage();
+            img.setItemId(saved.getId());
+            img.setImageUrl(cleaned.get(i));
+            img.setDisplayOrder(i);
+            itemImageRepository.save(img);
+        }
+
+        String catName = categoryRepository.findById(saved.getCategoryId())
+                .map(Category::getName).orElse("Khác");
+        List<String> extraImages = itemImageRepository.findByItemIdOrderByDisplayOrderAsc(saved.getId())
+                .stream().map(ItemImage::getImageUrl).collect(Collectors.toList());
+        return ItemResponseDto.fromEntity(saved, catName, extraImages);
     }
 
     @Transactional
@@ -147,6 +206,12 @@ public class CatalogService {
         List<String> images = itemImageRepository.findByItemIdOrderByDisplayOrderAsc(item.getId())
                 .stream().map(ItemImage::getImageUrl).collect(Collectors.toList());
         return ItemResponseDto.fromEntity(item, catName, images);
+    }
+
+    @Transactional
+    public void deleteItemById(Long itemId) {
+        itemImageRepository.deleteByItemId(itemId);
+        itemRepository.deleteById(itemId);
     }
 }
 

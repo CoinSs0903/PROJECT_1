@@ -43,10 +43,25 @@ public class BiddingController {
     public String placeBidWeb(
             @PathVariable("id") Long id,
             @AuthenticationPrincipal CustomUserDetails userDetails,
-            @RequestParam("maxAmount") Long maxAmount,
+            @RequestParam(value = "maxAmount", required = false) String rawMaxAmount,
             RedirectAttributes redirectAttributes) {
         if (userDetails == null) {
             return "redirect:/login";
+        }
+        if (rawMaxAmount == null || rawMaxAmount.isBlank()) {
+            redirectAttributes.addFlashAttribute("errorMessage", "Vui lòng nhập số tiền tối đa bạn muốn đặt (VNĐ).");
+            return "redirect:/auctions/" + id;
+        }
+        long maxAmount;
+        try {
+            String digitsOnly = rawMaxAmount.replaceAll("[^0-9-]", "");
+            if (digitsOnly.isEmpty()) {
+                throw new NumberFormatException("Invalid amount");
+            }
+            maxAmount = Long.parseLong(digitsOnly);
+        } catch (NumberFormatException ex) {
+            redirectAttributes.addFlashAttribute("errorMessage", "Số tiền đặt giá không hợp lệ. Vui lòng nhập số nguyên VNĐ (ví dụ: 150000).");
+            return "redirect:/auctions/" + id;
         }
         try {
             BidResultDto result = proxyBiddingService.processBid(id, userDetails.getId(), maxAmount);
@@ -55,6 +70,9 @@ public class BiddingController {
             } else {
                 redirectAttributes.addFlashAttribute("warningMessage", result.getMessage());
             }
+        } catch (org.springframework.transaction.CannotCreateTransactionException dbEx) {
+            redirectAttributes.addFlashAttribute("errorMessage",
+                    "Mất kết nối tới cơ sở dữ liệu MySQL (cổng 3306). Vui lòng bật MySQL trong XAMPP Control Panel hoặc chạy lại start-web.bat!");
         } catch (Exception e) {
             redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
         }

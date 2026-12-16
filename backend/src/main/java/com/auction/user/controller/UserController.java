@@ -22,6 +22,9 @@ public class UserController {
 
     @GetMapping("/profile")
     public String viewProfile(@AuthenticationPrincipal CustomUserDetails userDetails, Model model) {
+        if (userDetails == null) {
+            return "redirect:/login";
+        }
         User user = userService.findById(userDetails.getId());
         model.addAttribute("userProfile", UserProfileDto.fromEntity(user));
         return "user/profile";

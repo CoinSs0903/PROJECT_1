@@ -22,9 +22,21 @@ public class NotificationController {
 
     @GetMapping("/notifications")
     public String viewNotifications(@AuthenticationPrincipal CustomUserDetails userDetails, Model model) {
+        if (userDetails == null) {
+            return "redirect:/login";
+        }
         List<Notification> list = notificationService.getAllNotifications(userDetails.getId());
         model.addAttribute("notifications", list);
         return "notification/index";
+    }
+
+    @PostMapping("/notifications/read-all")
+    public String markAllAsReadWeb(@AuthenticationPrincipal CustomUserDetails userDetails) {
+        if (userDetails == null) {
+            return "redirect:/login";
+        }
+        notificationService.markAllAsRead(userDetails.getId());
+        return "redirect:/notifications";
     }
 
     @GetMapping("/api/notifications/unread")

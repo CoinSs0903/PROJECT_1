@@ -59,11 +59,12 @@ Cung cấp sàn thương mại điện tử chuyên biệt về đấu giá tr�
 
 ## 2. TỔNG QUAN HỆ THỐNG
 
-### 2.1. Các vai trò người dùng
-1. **Khách vãng lai (Guest):** Xem danh sách phiên đấu giá, xem chi tiết sản phẩm, xem lịch sử trả giá công khai, xem đồng hồ đếm ngược.
-2. **Người mua (Bidder / User):** Cài đặt giá trần tự động (Max Bid), sử dụng tính năng Mua ngay (Buy It Now), theo dõi trạng thái dẫn đầu/bị vượt giá, thanh toán đơn hàng sau khi trúng, đánh giá người bán.
-3. **Người bán (Seller / User):** Đăng món hàng, chọn danh mục, tải ảnh, thiết lập giá khởi điểm, giá sàn ẩn, giá mua ngay, theo dõi tiến độ đấu giá, xác nhận giao hàng, Relist món hàng.
-4. **Quản trị viên (Admin):** Giám sát toàn bộ hệ thống, quản lý danh mục sản phẩm, cấu hình bước giá và phí dịch vụ, xử lý khiếu nại, khóa tài khoản vi phạm nhiều gậy bùng hàng.
+### 2.1. Các vai trò người dùng (Mô hình kế thừa quyền)
+1. **Khách vãng lai (Guest):** Xem danh sách phiên đấu giá, tìm kiếm/lọc sản phẩm, xem lịch sử trả giá công khai và đồng hồ đếm ngược.
+2. **Thành viên đã đăng ký (`ROLE_USER` — kế thừa quyền của Khách vãng lai, tích hợp cả quyền Mua và Bán):**
+   - **Khi đóng vai Người mua (Bidder / Buyer):** Đặt giá trần tự động, Mua ngay, theo dõi trạng thái dẫn đầu/bị vượt giá, thanh toán đơn hàng trúng giá, xác nhận nhận hàng, đánh giá và khiếu nại (áp dụng trên mọi phiên **không phải do chính mình đăng**).
+   - **Khi đóng vai Người bán (Seller):** Đăng món hàng, tải ảnh, thiết lập giá khởi điểm, giá sàn ẩn, giá mua ngay, giao hàng, nhận tiền giải ngân, đăng lại món hàng (Relist) hoặc chào giá người về nhì.
+3. **Quản trị viên (Admin — `ROLE_ADMIN`):** Giám sát toàn bộ hệ thống, quản lý danh mục sản phẩm, cấu hình bậc bước giá cố định và phí dịch vụ, phân xử khiếu nại, khóa tài khoản vi phạm đủ 3 gậy bùng hàng.
 
 ---
 
@@ -87,10 +88,10 @@ Cung cấp sàn thương mại điện tử chuyên biệt về đấu giá tr�
 
 ### 3.3. Nhóm Người bán (FR-SE)
 * **FR-SE-01 (Quản lý món hàng):** Tạo món hàng (`items`), chọn danh mục, mô tả chi tiết, phân loại tình trạng hàng, tải album ảnh sản phẩm.
-* **FR-SE-02 (Tạo phiên đấu giá - Listing):** Chọn món hàng sở hữu, thiết lập Starting Price, Step Price, Reserve Price, Buy It Now Price và thời lượng phiên (3, 5, 7 ngày).
+* **FR-SE-02 (Tạo phiên đấu giá - Listing):** Chọn món hàng sở hữu, thiết lập Giá khởi điểm, Giá sàn ẩn (tùy chọn), Giá mua ngay (tùy chọn) và thời lượng phiên (3, 5, 7 ngày); bước giá được hệ thống áp dụng tự động theo bảng bậc cố định của sàn.
 * **FR-SE-03 (Sửa / Hủy Listing):** Sửa mô tả hoặc hủy phiên trước thời hạn khi chưa có lượt bid nào.
 * **FR-SE-04 (Đăng lại - Relist):** Tạo phiên đấu giá mới với món hàng cũ khi phiên trước kết thúc không có người mua hoặc người thắng bùng tiền.
-* **FR-SE-05 (Chào giá người về nhì - Second Chance Offer):** Gửi lời mời mua cho người bid cao thứ nhì khi người thắng cuộc quá hạn thanh toán.
+* **FR-SE-05 (Chào giá người về nhì - Second Chance Offer):** Gửi lời đề nghị mua cho người về nhì ở mức giá trần cao nhất mà chính người thứ 2 đã đặt (phải $\ge$ giá sàn nếu có); người thứ 2 có 24 giờ để Đồng ý hoặc Từ chối.
 * **FR-SE-06 (Nhận tiền giải ngân):** Nhận tiền hàng vào ví sau khi người mua xác nhận đã nhận hàng thành công (khấu trừ 5% phí sàn).
 
 ### 3.4. Nhóm Quản trị hệ thống (FR-AD)
@@ -120,7 +121,7 @@ Cung cấp sàn thương mại điện tử chuyên biệt về đấu giá tr�
 | **BR-07** | **Tự động nâng giá:** Hệ thống tự động so khớp các mức Max Bid và chỉ hiển thị giá công khai (`current_price`) ở mức thấp nhất đủ để người có Max Bid cao hơn dẫn đầu cộng thêm một bước giá tối thiểu (`step_price`). | Tự động hóa |
 | **BR-08** | **Cơ chế so khớp bước giá:**<br>• Nếu Max Bid mới $\le$ Max Bid của người dẫn đầu: Hệ thống tự nâng giá người cũ lên bằng $\text{Max Bid mới} + \text{Bước giá}$, người cũ tiếp tục dẫn đầu.<br>• Nếu Max Bid mới > Max Bid của người dẫn đầu: Người mới trở thành người dẫn đầu với mức giá hiển thị bằng $\text{Max Bid của người cũ} + \text{Bước giá}$. | Thuật toán Proxy |
 | **BR-09** | **Hai mức giá trần bằng nhau:** Nếu hai người cùng đặt mức Max Bid bằng nhau, người gửi lệnh trước (theo thời gian server mili-giây `DATETIME(3)`) sẽ là người dẫn đầu. | Công bằng thời gian |
-| **BR-10** | **Bảng bước giá tối thiểu:** Bước giá tự động điều chỉnh theo các bậc giá hiện tại: dưới 100k bước giá 5k; 100k–1tr bước giá 20k; 1tr–10tr bước giá 100k; trên 10tr bước giá 500k. | Tính thanh khoản |
+| **BR-10** | **Bảng bước giá cố định của sàn:** Bước giá được hệ thống tự động tính theo bậc giá hiện tại (Seller không tự đặt): $\le$ 100k bước 5k; > 100k–1tr bước 20k; > 1tr–10tr bước 100k; trên 10tr bước 500k. | Tính thanh khoản |
 | **BR-11** | **Rút lại giá (Bid Retraction):** Người mua chỉ được yêu cầu hủy lượt bid nếu nhập nhầm số tiền lớn bất thường và phải gửi yêu cầu trước khi hết giờ ít nhất 12 tiếng. | Kỷ luật đấu giá |
 
 ### 4.3. Giá sàn bảo lưu (Reserve Price) & Mua đứt (Buy It Now)
@@ -128,8 +129,8 @@ Cung cấp sàn thương mại điện tử chuyên biệt về đấu giá tr�
 | :--- | :--- | :--- |
 | **BR-12** | **Bảo mật Giá sàn ẩn (Reserve Price):** Người mua chỉ thấy nhãn trạng thái *"Chưa đạt giá sàn"* hoặc *"Đã đạt giá sàn"*. Giá trị chính xác của `reserve_price` được ẩn hoàn toàn cho đến khi kết thúc phiên. | Bảo vệ kỳ vọng Seller |
 | **BR-13** | **Kết thúc không đạt giá sàn:** Khi hết giờ, nếu giá cao nhất vẫn thấp hơn `reserve_price` (`is_reserve_met == FALSE`), phiên kết thúc với trạng thái `ENDED_UNSOLD`. Người bán không bắt buộc phải bán món hàng. | Bảo vệ tài sản |
-| **BR-14** | **Mua đứt tức thì (Buy It Now):** Người mua chấp nhận mức giá `buy_it_now_price` sẽ mua đứt món hàng ngay lập tức; phiên đấu giá kết thúc ngay và chuyển sang giai đoạn Đơn hàng. | Rút ngắn thời gian |
-| **BR-15** | **Thời điểm nút Buy It Now biến mất:** Nút Mua ngay sẽ tự động bị ẩn/hủy bỏ ngay khi có lượt đặt giá hợp lệ đầu tiên đạt hoặc vượt ngưỡng giá sàn. | Công bằng đấu giá |
+| **BR-14** | **Mua đứt tức thì (Buy It Now):** Người mua chấp nhận mức giá `buy_it_now_price` sẽ mua đứt món hàng ngay lập tức; phiên đóng ngay, hủy hiệu lực toàn bộ các lượt trả giá trước đó và sinh Đơn hàng. | Rút ngắn thời gian |
+| **BR-15** | **Thời điểm nút Buy It Now biến mất (2 trường hợp):** (1) Phiên không có giá sàn: nút ẩn ngay sau lượt đặt giá hợp lệ đầu tiên; (2) Phiên có giá sàn: nút chỉ ẩn khi có lượt đặt giá đạt/vượt ngưỡng giá sàn. | Công bằng đấu giá |
 
 ### 4.4. Đơn hàng, Thanh toán & Xử lý bùng hàng
 | Mã | Nội dung quy tắc | Căn cứ thiết kế |
@@ -139,7 +140,7 @@ Cung cấp sàn thương mại điện tử chuyên biệt về đấu giá tr�
 | **BR-18** | **Khởi tạo Đơn hàng:** Ngay khi có người trúng hoặc mua ngay, hệ thống tự động tạo bản ghi trong bảng `orders` ở trạng thái Chờ thanh toán (`AWAITING_PAYMENT`). | Chuyển đổi giao dịch |
 | **BR-19** | **Thời hạn thanh toán đơn hàng:** Người thắng cuộc có tối đa **72 giờ (3 ngày)** kể từ khi kết thúc phiên để tiến hành thanh toán tiền hàng và phí vận chuyển. | Thời hạn thanh toán |
 | **BR-20** | **Xử phạt bùng hàng (Non-paying Bidder):** Nếu quá 72 giờ không thanh toán, đơn hàng tự động chuyển sang `CANCELLED_UNPAID`. Người mua bị ghi nhận **1 gậy vi phạm (`unpaid_strikes_count`)**. Đạt 3 gậy sẽ bị cấm tham gia đấu giá trong 30 ngày. | Răn đe bùng hàng |
-| **BR-21** | **Quyền của Người bán khi bị bùng hàng:** Người bán có quyền lựa chọn: (1) Bấm Đăng lại (**Relist**) món hàng thành phiên mới; hoặc (2) Gửi lời mời mua (**Second Chance Offer**) cho người trả giá cao thứ nhì. | Quyền lợi Seller |
+| **BR-21** | **Quyền của Người bán khi bị bùng hàng:** Người bán có quyền chọn: (1) Đăng lại (**Relist**) thành phiên mới; hoặc (2) Chào giá người về nhì (**Second Chance Offer**) ở mức giá trần tối đa mà chính người thứ 2 đã đặt ($\ge$ giá sàn nếu có), thời hạn phản hồi 24 giờ. | Quyền lợi Seller |
 | **BR-22** | **Tính năng Đăng lại (Relist):** Một món hàng (`Item`) có quan hệ 1-N với `Auctions`, cho phép tái sử dụng toàn bộ thông tin và album ảnh để tạo phiên đấu giá tiếp theo mà không cần nhập lại. | Tái sử dụng dữ liệu |
 
 ### 4.5. Tài chính, Giải ngân & Khiếu nại
@@ -147,9 +148,9 @@ Cung cấp sàn thương mại điện tử chuyên biệt về đấu giá tr�
 | :--- | :--- | :--- |
 | **BR-23** | **Ví điện tử nội bộ:** Mỗi tài khoản có 1 ví tiền (`available_balance >= 0`). Mọi giao dịch phát sinh đều ghi vết bất biến vào `transactions` kèm `idempotency_key` chống trừ tiền 2 lần. | An toàn tài chính |
 | **BR-24** | **Cơ chế tiền bảo chứng (Escrow):** Tiền thanh toán của người mua được hệ thống tạm giữ an toàn, chưa chuyển ngay cho người bán cho tới khi việc giao nhận hoàn tất. | Bảo vệ người mua |
-| **BR-25** | **Giải ngân và Phí sàn:** Khi người mua bấm *"Đã nhận hàng"* (hoặc sau 7 ngày giao hàng không phát sinh khiếu nại), hệ thống tự động trích 5% phí dịch vụ vào ví `SYSTEM_REVENUE` và giải ngân 95% số tiền còn lại vào ví của Người bán. | Mô hình doanh thu |
+| **BR-25** | **Tách riêng Phí vận chuyển, Giải ngân và Phí sàn:** Seller công khai phí vận chuyển (`shipping_fee`) ngay trên phiên; khi chốt đơn Buyer chuyển cho sàn `total_amount = final_price + shipping_fee`. Khi hoàn tất đơn, sàn trích **5% hoa hồng chỉ tính trên `final_price`** vào ví `SYSTEM_REVENUE` và giải ngân cho Seller **`95% * final_price + 100% * shipping_fee`**. | Mô hình doanh thu |
 | **BR-26** | **Đánh giá uy tín 2 chiều:** Sau khi hoàn thành đơn hàng, người mua và người bán có quyền đánh giá điểm sao (1–5 sao) và để lại nhận xét công khai về đối phương. | Hệ thống tín nhiệm |
-| **BR-27** | **Thời hạn và Xử lý khiếu nại:** Người mua có quyền khiếu nại trong vòng 7 ngày kể từ lúc nhận hàng nếu hàng hóa không đúng mô tả. Tiền giải ngân bị tạm khóa cho đến khi Admin đối chất và xử lý hoàn tất. | Bảo đảm chất lượng |
+| **BR-27** | **Quy trình Khiếu nại 7 ngày & Đối chất 48 giờ:** Buyer có quyền gửi khiếu nại trong vòng **7 ngày** từ khi giao hàng $\rightarrow$ Đơn chuyển trạng thái **Đang tranh chấp (`DISPUTED`)** và khóa tạm tiền trong ví bảo chứng (dừng đếm ngược tự động giải ngân) $\rightarrow$ Seller có **48 giờ** nộp bằng chứng đối chất (video đóng gói, vận đơn); nếu quá 48 giờ Seller không phản hồi, Admin xử Buyer thắng và hoàn tiền 100%. | Bảo đảm chất lượng |
 | **BR-28** | **Nhật ký kiểm toán (Audit Trail):** Mọi hành động nhạy cảm (đặt giá, hủy phiên, sửa thông tin, thanh toán) đều được lưu trữ vĩnh viễn trong `audit_logs` phục vụ tra soát. | Tính kiểm toán |
 
 ---

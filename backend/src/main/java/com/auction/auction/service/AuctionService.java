@@ -42,6 +42,8 @@ public class AuctionService {
     private final OrderService orderService;
     private final NotificationFacade notificationFacade;
     private final AuditLogFacade auditLogFacade;
+    private com.auction.bidding.repository.ProxyBidRepository proxyBidRepository;
+    private com.auction.order.repository.OrderRepository orderRepository;
 
     public AuctionService(
             AuctionRepository auctionRepository,
@@ -64,6 +66,16 @@ public class AuctionService {
         this.auditLogFacade = auditLogFacade;
     }
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setProxyBidRepository(com.auction.bidding.repository.ProxyBidRepository proxyBidRepository) {
+        this.proxyBidRepository = proxyBidRepository;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setOrderRepository(com.auction.order.repository.OrderRepository orderRepository) {
+        this.orderRepository = orderRepository;
+    }
+
     @Transactional
     public Auction createAuction(Long sellerId, CreateAuctionRequest req) {
         Item item = itemRepository.findById(req.getItemId())
@@ -74,16 +86,19 @@ public class AuctionService {
         }
 
         List<Auction> existing = auctionRepository.findByItemIdOrderByCreatedAtDesc(item.getId());
-        boolean hasActive = existing.stream().anyMatch(a -> a.getStatus() == AuctionStatus.ACTIVE || a.getStatus() == AuctionStatus.SCHEDULED);
+        boolean hasActive = existing.stream().anyMatch(a ->
+                a.getStatus() == AuctionStatus.ACTIVE
+                        || a.getStatus() == AuctionStatus.SCHEDULED
+                        || a.getStatus() == AuctionStatus.PENDING_APPROVAL);
         if (hasActive) {
-            throw new IllegalStateException("Sản phẩm này đang có một phiên đấu giá đang diễn ra hoặc đã lên lịch.");
+            throw new IllegalStateException("Sản phẩm này đang chờ Admin duyệt hoặc đang có phiên đấu giá diễn ra / đã lên lịch.");
         }
 
         if (req.getStartingPrice() < 0) {
             throw new IllegalArgumentException("Giá khởi điểm không được âm.");
         }
-        if (req.getStepPrice() <= 0) {
-            throw new IllegalArgumentException("Bước giá phải lớn hơn 0.");
+        if (req.getShippingFee() < 0) {
+            throw new IllegalArgumentException("Phí vận chuyển không được âm.");
         }
         if (req.getReservePrice() != null && req.getReservePrice() < req.getStartingPrice()) {
             throw new IllegalArgumentException("Giá sàn (Reserve Price) phải lớn hơn hoặc bằng giá khởi điểm.");
@@ -108,9 +123,10 @@ public class AuctionService {
         Auction auction = new Auction();
         auction.setItemId(item.getId());
         auction.setStartingPrice(req.getStartingPrice());
-        auction.setStepPrice(req.getStepPrice());
+        auction.setStepPrice(com.auction.common.util.MoneyUtil.calculateBidIncrement(req.getStartingPrice()));
         auction.setReservePrice(req.getReservePrice());
         auction.setBuyItNowPrice(req.getBuyItNowPrice());
+        auction.setShippingFee(req.getShippingFee());
         auction.setCurrentPrice(req.getStartingPrice());
         auction.setBidCount(0);
         auction.setReserveMet(false);
@@ -121,6 +137,81 @@ public class AuctionService {
         Auction saved = auctionRepository.save(auction);
         auditLogFacade.log("AUCTION_CREATED", sellerId, "Auction", saved.getId(),
                 "Tạo phiên đấu giá cho sản phẩm #" + item.getId() + " với giá khởi điểm " + req.getStartingPrice());
+
+        return saved;
+    }
+
+    @Transactional
+    public Auction submitAuctionForApproval(Long sellerId, CreateAuctionRequest req) {
+        Item item = itemRepository.findById(req.getItemId())
+                .orElseThrow(() -> new IllegalArgumentException("Sản phẩm không tồn tại: " + req.getItemId()));
+
+        if (!item.getSellerId().equals(sellerId)) {
+            throw new IllegalArgumentException("Bạn không có quyền đấu giá sản phẩm này.");
+        }
+
+        List<Auction> existing = auctionRepository.findByItemIdOrderByCreatedAtDesc(item.getId());
+        boolean hasPendingOrActive = existing.stream().anyMatch(a ->
+                a.getStatus() == AuctionStatus.PENDING_APPROVAL
+                        || a.getStatus() == AuctionStatus.SCHEDULED
+                        || a.getStatus() == AuctionStatus.ACTIVE);
+        if (hasPendingOrActive) {
+            throw new IllegalStateException("Mặt hàng này đã gửi yêu cầu chờ duyệt hoặc đang có phiên đấu giá trên sàn.");
+        }
+
+        if (req.getStartingPrice() < 0) {
+            throw new IllegalArgumentException("Giá khởi điểm không được âm.");
+        }
+        if (req.getShippingFee() < 0) {
+            throw new IllegalArgumentException("Phí vận chuyển không được âm.");
+        }
+        if (req.getReservePrice() != null && req.getReservePrice() < req.getStartingPrice()) {
+            throw new IllegalArgumentException("Giá sàn (Reserve Price) phải lớn hơn hoặc bằng giá khởi điểm.");
+        }
+        if (req.getBuyItNowPrice() != null) {
+            long threshold = (req.getReservePrice() != null) ? req.getReservePrice() : req.getStartingPrice();
+            if (req.getBuyItNowPrice() <= threshold) {
+                throw new IllegalArgumentException("Giá mua ngay phải lớn hơn giá sàn hoặc giá khởi điểm.");
+            }
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime proposedStart = (req.getStartTime() != null && req.getStartTime().isAfter(now))
+                ? req.getStartTime()
+                : now;
+        int durationDays = req.getDurationDays() > 0 ? req.getDurationDays() : 1;
+        LocalDateTime proposedEnd = proposedStart.plusDays(durationDays);
+
+        Auction auction = new Auction();
+        auction.setItemId(item.getId());
+        auction.setStartingPrice(req.getStartingPrice());
+        auction.setStepPrice(com.auction.common.util.MoneyUtil.calculateBidIncrement(req.getStartingPrice()));
+        auction.setReservePrice(req.getReservePrice());
+        auction.setBuyItNowPrice(req.getBuyItNowPrice());
+        auction.setShippingFee(req.getShippingFee());
+        auction.setCurrentPrice(req.getStartingPrice());
+        auction.setBidCount(0);
+        auction.setReserveMet(false);
+        auction.setStartTime(proposedStart);
+        auction.setEndTime(proposedEnd);
+        auction.setStatus(AuctionStatus.PENDING_APPROVAL);
+
+        Auction saved = auctionRepository.save(auction);
+
+        for (User u : userRepository.findAll()) {
+            if (u.getRole() == com.auction.user.entity.UserRole.ROLE_ADMIN) {
+                notificationFacade.sendNotification(
+                        u.getId(),
+                        "GENERAL",
+                        "Yêu cầu duyệt đấu giá mới #" + saved.getId(),
+                        "Người bán vừa gửi mặt hàng '" + item.getTitle() + "' chờ Admin kiểm duyệt và xếp lịch đấu giá.",
+                        "/admin#pending"
+                );
+            }
+        }
+
+        auditLogFacade.log("AUCTION_SUBMITTED", sellerId, "Auction", saved.getId(),
+                "Người bán #" + sellerId + " gửi yêu cầu duyệt đấu giá mặt hàng #" + item.getId());
 
         return saved;
     }
@@ -145,7 +236,7 @@ public class AuctionService {
         dto.setItemTitle(item.getTitle());
         dto.setItemDescription(item.getDescription());
         dto.setItemCondition(item.getItemCondition());
-        dto.setMainImageUrl(item.getMainImageUrl());
+        dto.setMainImageUrl(com.auction.catalog.dto.ItemResponseDto.resolvePrimaryImage(item.getMainImageUrl(), imageUrls));
         dto.setImageUrls(imageUrls);
         dto.setCategoryId(item.getCategoryId());
         dto.setCategoryName(category != null ? category.getName() : "Khác");
@@ -156,11 +247,13 @@ public class AuctionService {
         dto.setStepPrice(auction.getStepPrice());
         dto.setCurrentPrice(auction.getCurrentPrice());
         dto.setBuyItNowPrice(auction.getBuyItNowPrice());
+        dto.setShippingFee(auction.getShippingFee());
         dto.setReserveMet(auction.isReserveMet()); // ONLY boolean flag, never reveal secret reserve price!
         dto.setBidCount(auction.getBidCount());
         dto.setStartTime(auction.getStartTime());
         dto.setEndTime(auction.getEndTime());
         dto.setStatus(auction.getStatus());
+        dto.setRejectionReason(auction.getRejectionReason());
 
         if (auction.getHighestBidderId() != null) {
             userRepository.findById(auction.getHighestBidderId()).ifPresent(bidder -> {
@@ -177,8 +270,29 @@ public class AuctionService {
 
         boolean isSeller = currentUserId != null && currentUserId.equals(item.getSellerId());
         dto.setUserIsSeller(isSeller);
-        dto.setCanCancel(isSeller && auction.getBidCount() == 0 && (auction.getStatus() == AuctionStatus.ACTIVE || auction.getStatus() == AuctionStatus.SCHEDULED));
+        dto.setCanCancel(isSeller && auction.getBidCount() == 0 &&
+                (auction.getStatus() == AuctionStatus.ACTIVE
+                        || auction.getStatus() == AuctionStatus.SCHEDULED
+                        || auction.getStatus() == AuctionStatus.PENDING_APPROVAL));
         dto.setUserIsHighestBidder(currentUserId != null && currentUserId.equals(auction.getHighestBidderId()));
+
+        if (currentUserId != null && proxyBidRepository != null) {
+            proxyBidRepository.findByAuctionIdAndBidderId(auction.getId(), currentUserId).ifPresent(pb -> {
+                dto.setUserMaxProxyBid(pb.getMaxAmount());
+                boolean over12hLeft = auction.getStatus() == AuctionStatus.ACTIVE
+                        && auction.getEndTime() != null
+                        && auction.getEndTime().isAfter(LocalDateTime.now().plusHours(12));
+                dto.setCanRetractBid(over12hLeft);
+            });
+        }
+
+        if (currentUserId != null && orderRepository != null && auction.getStatus() == AuctionStatus.ENDED_SOLD) {
+            orderRepository.findByAuctionId(auction.getId()).ifPresent(ord -> {
+                if (currentUserId.equals(ord.getBuyerId()) || currentUserId.equals(ord.getSellerId())) {
+                    dto.setLinkedOrderId(ord.getId());
+                }
+            });
+        }
 
         // Bid history:
         List<Bid> bids = bidRepository.findByAuctionIdOrderByBidTimeDesc(auction.getId());
@@ -230,16 +344,20 @@ public class AuctionService {
 
             Category category = categoryRepository.findById(item.getCategoryId()).orElse(null);
 
+            List<String> itemExtraImgs = itemImageRepository.findByItemIdOrderByDisplayOrderAsc(item.getId())
+                    .stream().map(ItemImage::getImageUrl).collect(Collectors.toList());
+
             AuctionResponseDto dto = new AuctionResponseDto();
             dto.setId(a.getId());
             dto.setItemId(item.getId());
             dto.setItemTitle(item.getTitle());
-            dto.setItemImageUrl(item.getMainImageUrl());
+            dto.setItemImageUrl(com.auction.catalog.dto.ItemResponseDto.resolvePrimaryImage(item.getMainImageUrl(), itemExtraImgs));
             dto.setCategoryName(category != null ? category.getName() : "Khác");
             dto.setStartingPrice(a.getStartingPrice());
             dto.setStepPrice(a.getStepPrice());
             dto.setCurrentPrice(a.getCurrentPrice());
             dto.setBuyItNowPrice(a.getBuyItNowPrice());
+            dto.setShippingFee(a.getShippingFee());
             dto.setReserveMet(a.isReserveMet());
             dto.setBidCount(a.getBidCount());
             dto.setStartTime(a.getStartTime());
@@ -281,6 +399,12 @@ public class AuctionService {
             throw new IllegalArgumentException("Bạn không thể mua ngay sản phẩm do chính mình đăng bán.");
         }
 
+        userRepository.findById(buyerId).ifPresent(buyer -> {
+            if (buyer.getStatus() != com.auction.user.entity.UserStatus.ACTIVE) {
+                throw new IllegalStateException("Tài khoản của bạn đang bị hạn chế hoặc bị khóa, không thể thực hiện Mua Ngay.");
+            }
+        });
+
         if (auction.getBuyItNowPrice() == null) {
             throw new IllegalStateException("Phiên đấu giá này không có tuỳ chọn Mua Ngay.");
         }
@@ -300,11 +424,14 @@ public class AuctionService {
 
         // Send notifications
         notificationFacade.sendNotification(buyerId, "AUCTION_WON", "Mua ngay thành công!",
-                "Bạn đã mua ngay thành công sản phẩm '" + item.getTitle() + "' với mức giá " + buyItNowPrice + " ₫. Vui lòng hoàn tất thanh toán trong 72 giờ.",
+                "Bạn đã mua ngay thành công sản phẩm '" + item.getTitle() + "' với mức giá " + buyItNowPrice
+                        + " ₫. Vui lòng cập nhật địa chỉ nhận hàng tại đơn #" + order.getId()
+                        + " để Admin ấn định phí vận chuyển và hoàn tất thanh toán.",
                 "/orders/" + order.getId());
 
-        notificationFacade.sendNotification(item.getSellerId(), "ITEM_SOLD", "Sản phẩm đã được mua ngay!",
-                "Sản phẩm '" + item.getTitle() + "' của bạn đã được mua ngay với giá " + buyItNowPrice + " ₫.",
+        notificationFacade.sendNotification(item.getSellerId(), "ITEM_SOLD", "Sản phẩm đã có người Mua Ngay!",
+                "Sản phẩm '" + item.getTitle() + "' của bạn đã có người chốt Mua Ngay với giá " + buyItNowPrice
+                        + " ₫. Admin sẽ ấn định phí vận chuyển và thông báo cho bạn ngay khi người mua chuyển tiền hàng + phí vận chuyển.",
                 "/orders/" + order.getId());
 
         auditLogFacade.log("AUCTION_BUY_IT_NOW", buyerId, "Auction", auction.getId(),
@@ -329,8 +456,10 @@ public class AuctionService {
             throw new IllegalStateException("Không thể huỷ phiên đấu giá khi đã có người đặt giá.");
         }
 
-        if (auction.getStatus() != AuctionStatus.ACTIVE && auction.getStatus() != AuctionStatus.SCHEDULED) {
-            throw new IllegalStateException("Chỉ có thể huỷ phiên đấu giá đang diễn ra hoặc đã lên lịch.");
+        if (auction.getStatus() != AuctionStatus.ACTIVE
+                && auction.getStatus() != AuctionStatus.SCHEDULED
+                && auction.getStatus() != AuctionStatus.PENDING_APPROVAL) {
+            throw new IllegalStateException("Chỉ có thể huỷ phiên đang chờ duyệt, đã lên lịch hoặc đang diễn ra (chưa có bid).");
         }
 
         auction.setStatus(AuctionStatus.CANCELED);
@@ -338,6 +467,39 @@ public class AuctionService {
 
         auditLogFacade.log("AUCTION_CANCELED", sellerId, "Auction", auction.getId(),
                 "Người bán #" + sellerId + " đã huỷ phiên đấu giá #" + auction.getId());
+    }
+
+    @Transactional(readOnly = true)
+    public List<AuctionResponseDto> getScheduledAuctions() {
+        List<Auction> scheduled = auctionRepository.findByStatusOrderByCreatedAtDesc(AuctionStatus.SCHEDULED);
+        List<AuctionResponseDto> list = new ArrayList<>();
+        for (Auction a : scheduled) {
+            Item item = itemRepository.findById(a.getItemId()).orElse(null);
+            if (item == null) continue;
+            Category category = categoryRepository.findById(item.getCategoryId()).orElse(null);
+            List<String> extraImgs = itemImageRepository.findByItemIdOrderByDisplayOrderAsc(item.getId())
+                    .stream().map(ItemImage::getImageUrl).collect(Collectors.toList());
+            AuctionResponseDto dto = new AuctionResponseDto();
+            dto.setId(a.getId());
+            dto.setItemId(item.getId());
+            dto.setItemTitle(item.getTitle());
+            dto.setItemImageUrl(com.auction.catalog.dto.ItemResponseDto.resolvePrimaryImage(item.getMainImageUrl(), extraImgs));
+            dto.setCategoryName(category != null ? category.getName() : "Khác");
+            dto.setStartingPrice(a.getStartingPrice());
+            dto.setStepPrice(a.getStepPrice());
+            dto.setCurrentPrice(a.getCurrentPrice());
+            dto.setBuyItNowPrice(a.getBuyItNowPrice());
+            dto.setShippingFee(a.getShippingFee());
+            dto.setReserveMet(a.isReserveMet());
+            dto.setBidCount(a.getBidCount());
+            dto.setStartTime(a.getStartTime());
+            dto.setEndTime(a.getEndTime());
+            dto.setStatus(a.getStatus());
+            dto.setBuyItNowAvailable(false);
+            list.add(dto);
+        }
+        list.sort(Comparator.comparing(AuctionResponseDto::getStartTime));
+        return list;
     }
 
     @Transactional(readOnly = true)

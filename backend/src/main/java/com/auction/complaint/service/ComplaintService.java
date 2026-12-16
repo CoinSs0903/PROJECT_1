@@ -15,7 +15,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.UUID;
 
 @Service
 public class ComplaintService {
@@ -112,14 +111,26 @@ public class ComplaintService {
         Complaint complaint = complaintRepository.findById(complaintId)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy khiếu nại: " + complaintId));
 
+        if ("RESOLVED".equalsIgnoreCase(complaint.getStatus())) {
+            throw new IllegalStateException("Khiếu nại #" + complaintId + " đã được xử lý trước đó.");
+        }
+
+        Order order = orderRepository.findById(complaint.getOrderId()).orElse(null);
+        if (refundBuyer) {
+            if (order == null || (order.getStatus() != OrderStatus.PAID
+                    && order.getStatus() != OrderStatus.SHIPPED
+                    && order.getStatus() != OrderStatus.COMPLETED)) {
+                throw new IllegalStateException("Chỉ có thể hoàn tiền cho đơn hàng đã được người mua thanh toán.");
+            }
+        }
+
         complaint.setStatus("RESOLVED");
         complaint.setResolutionNote(resolutionNote);
         complaint.setResolvedAt(LocalDateTime.now());
         Complaint updated = complaintRepository.save(complaint);
 
-        Order order = orderRepository.findById(complaint.getOrderId()).orElse(null);
         if (order != null && refundBuyer) {
-            String idempotencyKey = "REFUND_" + order.getId() + "_" + UUID.randomUUID();
+            String idempotencyKey = "REFUND_" + order.getId();
             walletFacade.refundOrder(order.getBuyerId(), order.getId(), order.getTotalAmount(), idempotencyKey);
             notificationFacade.sendNotification(order.getBuyerId(), "GENERAL", "Khiếu nại được chấp thuận & Đã hoàn tiền",
                     "Khiếu nại đơn hàng #" + order.getId() + " đã được xử lý. Số tiền " + order.getTotalAmount() + " ₫ đã được hoàn vào ví của bạn.",

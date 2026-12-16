@@ -13,6 +13,7 @@ public class AuctionResponseDto {
     private long stepPrice;
     private long currentPrice;
     private Long buyItNowPrice;
+    private long shippingFee;
     private boolean isReserveMet;
     private int bidCount;
     private String highestBidderMasked;
@@ -22,6 +23,9 @@ public class AuctionResponseDto {
     private boolean buyItNowAvailable;
 
     public AuctionResponseDto() {}
+
+    public long getShippingFee() { return shippingFee; }
+    public void setShippingFee(long shippingFee) { this.shippingFee = shippingFee; }
 
     public Long getId() {
         return id;

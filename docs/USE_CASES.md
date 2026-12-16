@@ -5,12 +5,14 @@
 
 ---
 
-## 1. DANH SÁCH ACTOR (TÁC NHÂN)
-1. **Khách vãng lai (Guest):** Người dùng chưa đăng nhập hệ thống.
-2. **Người mua (Buyer):** Người dùng đã đăng nhập tham gia tìm kiếm, đặt giá trần, mua ngay và thanh toán.
-3. **Người bán (Seller):** Người dùng đăng bán món hàng, cấu hình phiên, theo dõi và giao hàng.
-4. **Quản trị viên (Admin):** Quản lý danh mục, cấu hình tham số sàn, xử lý khiếu nại và người dùng vi phạm.
-5. **Hệ thống (System Scheduler):** Tác nhân tự động thực hiện các tác vụ theo thời gian thực.
+## 1. DANH SÁCH ACTOR (TÁC NHÂN & MÔ HÌNH KẾ THỪA QUYỀN)
+1. **Khách vãng lai (Guest):** Người dùng chưa đăng nhập hệ thống (chỉ xem và tra cứu thông tin công khai).
+2. **Thành viên đã đăng ký (`ROLE_USER` — kế thừa quyền Guest, kiêm cả vai trò Người mua & Người bán):**
+   - **Vai trò Người mua (Buyer):** Khi tham gia phiên của thành viên khác — đặt giá trần, mua ngay, thanh toán đơn thắng đấu giá, xác nhận nhận hàng, đánh giá và khiếu nại.
+   - **Vai trò Người bán (Seller):** Khi đăng tài sản của mình — quản lý món hàng, tạo phiên, giao hàng, đăng lại phiên hoặc chào bán người về nhì.
+   - *Ràng buộc ngữ cảnh:* Một người bán hoàn toàn có quyền đi mua và thanh toán đơn hàng ở phiên của người khác; hệ thống chỉ cấm tự đặt giá hoặc tự mua ngay trên chính phiên do mình tạo (`BR-02`).
+3. **Quản trị viên (Admin — `ROLE_ADMIN`):** Quản lý danh mục, cấu hình tham số sàn, trọng tài xử lý khiếu nại và khóa/mở khóa tài khoản vi phạm.
+4. **Hệ thống (System Scheduler):** Tác nhân tự động thực hiện các tác vụ quét đóng/mở phiên và kiểm tra quá hạn theo thời gian thực.
 
 ---
 

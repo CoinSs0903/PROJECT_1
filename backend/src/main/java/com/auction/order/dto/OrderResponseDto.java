@@ -20,6 +20,7 @@ public class OrderResponseDto {
     private PurchaseType purchaseType;
     private long finalPrice;
     private long shippingFee;
+    private boolean shippingFeeConfirmed;
     private long totalAmount;
 
     private String shippingAddress;
@@ -131,6 +132,14 @@ public class OrderResponseDto {
 
     public void setShippingFee(long shippingFee) {
         this.shippingFee = shippingFee;
+    }
+
+    public boolean isShippingFeeConfirmed() {
+        return shippingFeeConfirmed;
+    }
+
+    public void setShippingFeeConfirmed(boolean shippingFeeConfirmed) {
+        this.shippingFeeConfirmed = shippingFeeConfirmed;
     }
 
     public long getTotalAmount() {

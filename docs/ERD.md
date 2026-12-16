@@ -86,6 +86,7 @@ erDiagram
         bigint step_price "Bước giá tối thiểu"
         bigint reserve_price "Giá sàn ẩn (NULL nếu không đặt)"
         bigint buy_it_now_price "Giá mua đứt ngay (NULL nếu không có)"
+        bigint shipping_fee "Phí vận chuyển công khai trên phiên"
         boolean is_reserve_met "Đã chạm giá sàn chưa"
         bigint current_price "Giá công khai hiện tại"
         bigint highest_bidder_id FK "Người đang dẫn đầu"

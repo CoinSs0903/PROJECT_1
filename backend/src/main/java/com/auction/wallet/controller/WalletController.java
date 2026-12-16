@@ -24,6 +24,9 @@ public class WalletController {
 
     @GetMapping("/wallet")
     public String viewWallet(@AuthenticationPrincipal CustomUserDetails userDetails, Model model) {
+        if (userDetails == null) {
+            return "redirect:/login";
+        }
         Long userId = userDetails.getId();
         long balance = walletService.getAvailableBalance(userId);
         List<Transaction> transactions = walletService.getTransactions(userId);

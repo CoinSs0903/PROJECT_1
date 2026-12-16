@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org" th:replace="~{layout/main :: layout(~{::title}, ~{::content})}">
+<html xmlns:th="http://www.thymeleaf.org" xmlns:sec="http://www.thymeleaf.org/extras/spring-security" th:replace="~{layout/main :: layout(~{::title}, ~{::content})}">
 <head>
     <title th:text="${'Chi Tiết Đơn Hàng #' + order.id}">Chi Tiết Đơn Hàng</title>
 </head>
@@ -9,7 +9,8 @@
     <div class="d-flex justify-content-between align-items-center mb-4">
         <div>
             <div class="d-flex align-items-center gap-2">
-                <a th:href="@{/orders}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i> Quay lại</a>
+                <a sec:authorize="hasRole('ADMIN')" th:href="@{/admin#orders}" class="btn btn-outline-primary btn-sm"><i class="bi bi-arrow-left"></i> Về Quản Trị Đơn</a>
+                <a sec:authorize="!hasRole('ADMIN')" th:href="@{/orders}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i> Quay lại</a>
                 <h3 class="fw-bold mb-0" th:text="${'Đơn Hàng #' + order.id}">Đơn Hàng #1</h3>
             </div>
             <span class="text-muted small">Thời gian tạo: <span th:text="${T(com.auction.common.util.DateTimeUtil).formatDateTime(order.createdAt)}">01/01/2026</span></span>
@@ -72,16 +73,27 @@
 
                 <div class="border-top pt-3">
                     <div class="d-flex justify-content-between mb-2">
-                        <span class="text-muted">Giá chốt phiên:</span>
+                        <span class="text-muted">Giá chốt đấu giá (Tiền hàng):</span>
                         <span class="fw-semibold" th:text="${T(com.auction.common.util.MoneyUtil).formatVnd(order.finalPrice)}">1.000.000 ₫</span>
                     </div>
                     <div class="d-flex justify-content-between mb-2">
-                        <span class="text-muted">Phí giao hàng:</span>
-                        <span class="fw-semibold" th:text="${T(com.auction.common.util.MoneyUtil).formatVnd(order.shippingFee)}">0 ₫</span>
+                        <span class="text-muted">Phí vận chuyển (Admin ấn định sau đấu giá):</span>
+                        <span th:if="${order.shippingFeeConfirmed}" class="fw-semibold" th:text="${T(com.auction.common.util.MoneyUtil).formatVnd(order.shippingFee)}">30.000 ₫</span>
+                        <span th:unless="${order.shippingFeeConfirmed}" class="badge bg-warning text-dark">Đang chờ Admin ấn định</span>
                     </div>
                     <div class="d-flex justify-content-between pt-2 border-top">
-                        <span class="fw-bold">Tổng thanh toán:</span>
+                        <span class="fw-bold">Tổng tiền Người mua chuyển cho Admin bảo chứng:</span>
                         <span class="fw-bold text-danger fs-5" th:text="${T(com.auction.common.util.MoneyUtil).formatVnd(order.totalAmount)}">1.000.000 ₫</span>
+                    </div>
+                    <div th:if="${order.isSeller}" class="mt-2 pt-2 border-top small text-muted">
+                        <div class="d-flex justify-content-between">
+                            <span>Phí hoa hồng sàn (5% chỉ tính trên giá chốt sản phẩm):</span>
+                            <span th:text="${'-' + T(com.auction.common.util.MoneyUtil).formatVnd(T(java.lang.Math).round(order.finalPrice * 0.05))}">-50.000 ₫</span>
+                        </div>
+                        <div class="d-flex justify-content-between text-success fw-semibold mt-1">
+                            <span>Tổng tiền Admin chuyển về cho Người bán (Tiền hàng + 100% Phí ship):</span>
+                            <span th:text="${T(com.auction.common.util.MoneyUtil).formatVnd((order.finalPrice - T(java.lang.Math).round(order.finalPrice * 0.05)) + order.shippingFee)}">950.000 ₫</span>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -105,12 +117,68 @@
 
         <!-- Right: Actions based on Role -->
         <div class="col-lg-5">
-            <!-- 1. Buyer: Payment Action -->
-            <div th:if="${order.canPay}" class="card border-warning shadow-sm rounded-3 p-4 mb-4 bg-warning bg-opacity-10">
-                <h5 class="fw-bold text-dark mb-2"><i class="bi bi-wallet2 me-2"></i>Thanh Toán Đơn Hàng</h5>
+            <!-- 0. Admin: Set Post-Auction Shipping Fee & Manage Escrow Payout -->
+            <div sec:authorize="hasRole('ADMIN')" class="card border-danger p-4 mb-4">
+                <h5 class="fw-bold text-danger mb-2"><i class="bi bi-shield-lock-fill me-2"></i>Điều Phối Phí Ship &amp; Bảo Chứng (Admin)</h5>
+                <div th:if="${order.status.name() == 'AWAITING_PAYMENT'}">
+                    <p class="small text-muted mb-3">
+                        Ấn định mức <strong>Phí vận chuyển</strong> cho đơn trúng đấu giá này. Hệ thống sẽ tự động thông báo cho cả <strong>Người bán</strong> và <strong>Người mua</strong> để người mua chuyển gộp (Tiền hàng + Phí vận chuyển) cho Admin giữ bảo chứng.
+                    </p>
+                    <form th:action="@{'/admin/orders/' + ${order.id} + '/shipping-fee'}" method="post">
+                        <input type="hidden" name="redirectToOrder" value="true">
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold">Phí vận chuyển (VNĐ) <span class="text-danger">*</span></label>
+                            <div class="input-group">
+                                <input type="number" name="shippingFee" class="form-control fw-bold" min="0" step="1000"
+                                       th:value="${order.shippingFeeConfirmed ? order.shippingFee : 30000}" required>
+                                <span class="input-group-text">₫</span>
+                            </div>
+                        </div>
+                        <button type="submit" class="btn btn-primary w-100 fw-bold">
+                            <i class="bi bi-megaphone-fill me-1"></i> Ấn Định Phí Vận Chuyển &amp; Thông Báo 2 Bên
+                        </button>
+                    </form>
+                </div>
+                <div th:if="${order.status.name() == 'PAID' or order.status.name() == 'SHIPPED'}">
+                    <div class="alert alert-info py-2 small mb-3">
+                        Admin đang giữ bảo chứng <strong th:text="${T(com.auction.common.util.MoneyUtil).formatVnd(order.totalAmount)}"></strong>
+                        (Tiền hàng + Phí vận chuyển) từ người mua.
+                    </div>
+                    <form th:if="${order.status.name() == 'SHIPPED'}" th:action="@{'/admin/orders/' + ${order.id} + '/payout'}" method="post"
+                          onsubmit="return confirm('Xác nhận hoàn tất giao nhận và chuyển giải ngân gộp (Tiền hàng + Phí vận chuyển) cho Người bán?');">
+                        <input type="hidden" name="redirectToOrder" value="true">
+                        <button type="submit" class="btn btn-success w-100 fw-bold">
+                            <i class="bi bi-cash-coin me-1"></i> Giải Ngân Tiền Hàng + Phí Ship Cho Người Bán
+                        </button>
+                    </form>
+                </div>
+                <div th:if="${order.status.name() == 'COMPLETED'}" class="small text-success fw-semibold">
+                    <i class="bi bi-check-circle-fill me-1"></i> Admin đã giải ngân gộp Tiền hàng + Phí vận chuyển về Ví Người bán.
+                </div>
+            </div>
+
+            <!-- 1A. Buyer: Waiting for Admin to confirm shipping fee -->
+            <div th:if="${order.isBuyer and order.status.name() == 'AWAITING_PAYMENT' and !order.shippingFeeConfirmed}" class="card border-info p-4 mb-4">
+                <h5 class="fw-bold text-primary mb-2"><i class="bi bi-hourglass-split me-2"></i>Chờ Admin Ấn Định Phí Vận Chuyển</h5>
                 <p class="small text-muted mb-3">
-                    Hạn thanh toán: <strong class="text-danger" th:text="${T(com.auction.common.util.DateTimeUtil).formatDateTime(order.paymentDeadline)}">01/01/2026</strong>.
-                    Sau thời gian này đơn hàng sẽ tự động bị huỷ và bạn sẽ bị phạt gậy bùng hàng.
+                    Phiên đấu giá đã chốt kết quả! Vui lòng kiểm tra/cập nhật địa chỉ nhận hàng bên dưới để <strong>Admin</strong> ấn định phí vận chuyển. Ngay sau khi Admin thông báo phí ship, bạn sẽ chuyển gộp <strong>(Tiền hàng + Phí vận chuyển)</strong> cho Admin bảo chứng.
+                </p>
+                <form th:action="@{'/orders/' + ${order.id} + '/address'}" method="post">
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Địa chỉ nhận hàng của bạn <span class="text-danger">*</span></label>
+                        <textarea name="shippingAddress" class="form-control" rows="2" placeholder="Số nhà, tên đường, phường/xã, quận/huyện, tỉnh/thành..." required th:text="${order.shippingAddress}"></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-outline-primary w-100 fw-bold">
+                        <i class="bi bi-geo-alt-fill me-1"></i> Lưu Địa Chỉ Nhận Hàng Gửi Admin
+                    </button>
+                </form>
+            </div>
+
+            <!-- 1B. Buyer: Payment Action (once Admin confirmed shipping fee) -->
+            <div th:if="${order.canPay}" class="card border-warning shadow-sm rounded-3 p-4 mb-4 bg-warning bg-opacity-10">
+                <h5 class="fw-bold text-dark mb-2"><i class="bi bi-wallet2 me-2"></i>Chuyển Tiền Hàng + Phí Ship Cho Admin</h5>
+                <p class="small text-muted mb-3">
+                    Admin đã ấn định phí vận chuyển! Hạn thanh toán: <strong class="text-danger" th:text="${T(com.auction.common.util.DateTimeUtil).formatDateTime(order.paymentDeadline)}">01/01/2026</strong>
                 </p>
 
                 <div class="p-3 mb-3 bg-white rounded-3 border">
@@ -118,8 +186,12 @@
                         <span class="text-muted small">Số dư ví khả dụng:</span>
                         <strong class="text-success" th:text="${T(com.auction.common.util.MoneyUtil).formatVnd(walletBalance)}">2.000.000 ₫</strong>
                     </div>
-                    <div class="d-flex justify-content-between">
-                        <span class="text-muted small">Cần thanh toán:</span>
+                    <div class="d-flex justify-content-between mb-1">
+                        <span class="text-muted small">Tiền hàng + Phí vận chuyển:</span>
+                        <span class="small" th:text="${T(com.auction.common.util.MoneyUtil).formatVnd(order.finalPrice) + ' + ' + T(com.auction.common.util.MoneyUtil).formatVnd(order.shippingFee)}"></span>
+                    </div>
+                    <div class="d-flex justify-content-between border-top pt-1">
+                        <span class="text-dark small fw-bold">Tổng chuyển cho Admin bảo chứng:</span>
                         <strong class="text-danger" th:text="${T(com.auction.common.util.MoneyUtil).formatVnd(order.totalAmount)}">1.000.000 ₫</strong>
                     </div>
                 </div>
@@ -130,8 +202,8 @@
                             <label class="form-label small fw-semibold">Địa chỉ nhận hàng <span class="text-danger">*</span></label>
                             <textarea name="shippingAddress" class="form-control" rows="2" placeholder="Số nhà, tên đường, phường/xã, quận/huyện, tỉnh/thành..." required th:text="${order.shippingAddress}"></textarea>
                         </div>
-                        <button type="submit" class="btn btn-warning w-100 fw-bold py-2 shadow-sm" onclick="return confirm('Bạn có chắc chắn muốn thanh toán đơn hàng này qua số dư ví không? Tiền sẽ được sàn giữ bảo chứng đến khi nhận hàng.');">
-                            <i class="bi bi-shield-check me-1"></i> Xác Nhận & Thanh Toán Ví
+                        <button type="submit" class="btn btn-warning w-100 fw-bold py-2 shadow-sm" onclick="return confirm('Xác nhận chuyển tổng tiền (Tiền hàng + Phí vận chuyển) cho Admin giữ bảo chứng? Admin sẽ lập tức báo Người bán giao hàng.');">
+                            <i class="bi bi-shield-check me-1"></i> Chuyển Tiền Hàng + Phí Ship Cho Admin
                         </button>
                     </form>
                 </div>
@@ -147,8 +219,7 @@
 
             <!-- 2. Seller: Update Shipment Action -->
             <div th:if="${order.canShip}" class="card border-primary shadow-sm rounded-3 p-4 mb-4">
-                <h5 class="fw-bold text-primary mb-2"><i class="bi bi-truck me-2"></i>Giao Hàng Cho Người Mua</h5>
-                <p class="small text-muted mb-3">Người mua đã thanh toán tiền vào hệ thống bảo chứng. Vui lòng đóng gói và cập nhật mã bưu phẩm.</p>
+                <h5 class="fw-bold text-primary mb-3"><i class="bi bi-truck me-2"></i>Giao Hàng Cho Người Mua</h5>
                 <form th:action="@{'/orders/' + ${order.id} + '/ship'}" method="post">
                     <div class="mb-3">
                         <label class="form-label small fw-semibold">Mã vận đơn bưu cục <span class="text-danger">*</span></label>
@@ -162,10 +233,7 @@
 
             <!-- 3. Buyer: Confirm Received Action -->
             <div th:if="${order.canConfirmReceived}" class="card border-success shadow-sm rounded-3 p-4 mb-4 bg-success bg-opacity-10">
-                <h5 class="fw-bold text-success mb-2"><i class="bi bi-box-seam me-2"></i>Xác Nhận Đã Nhận Hàng</h5>
-                <p class="small text-muted mb-3">
-                    Nếu bạn đã kiểm tra và nhận được món hàng đúng như mô tả, hãy bấm nút dưới đây để hoàn tất đơn hàng và giải ngân tiền cho người bán.
-                </p>
+                <h5 class="fw-bold text-success mb-3"><i class="bi bi-box-seam me-2"></i>Xác Nhận Đã Nhận Hàng</h5>
                 <form th:action="@{'/orders/' + ${order.id} + '/confirm'}" method="post">
                     <button type="submit" class="btn btn-success w-100 fw-bold py-2 shadow-sm" onclick="return confirm('Bạn xác nhận đã nhận được hàng nguyên vẹn và đồng ý giải ngân cho người bán?');">
                         <i class="bi bi-check2-circle me-1"></i> Đã Nhận Hàng Thành Công
@@ -175,13 +243,93 @@
 
             <!-- 4. Seller: Relist Action if Cancelled Unpaid -->
             <div th:if="${order.isSeller and order.status.name() == 'CANCELLED_UNPAID'}" class="card border-danger shadow-sm rounded-3 p-4 mb-4">
-                <h5 class="fw-bold text-danger mb-2"><i class="bi bi-arrow-repeat me-2"></i>Mở Bán Lại (Relist)</h5>
-                <p class="small text-muted mb-3">Người mua đã không thanh toán đơn hàng này. Bạn có thể mở bán lại sản phẩm chỉ với 1 click!</p>
+                <h5 class="fw-bold text-danger mb-3"><i class="bi bi-arrow-repeat me-2"></i>Mở Bán Lại (Relist)</h5>
                 <form th:action="@{'/auctions/' + ${order.auctionId} + '/relist'}" method="post">
                     <button type="submit" class="btn btn-warning w-100 fw-bold">
                         <i class="bi bi-arrow-clockwise me-1"></i> Mở Bán Lại (Relist) Ngay
                     </button>
                 </form>
+            </div>
+
+            <!-- 5. Buyer & Seller: 2-Way Rating & Review when COMPLETED (FR-BI-06 / BR-26) -->
+            <div th:if="${(order.isBuyer or order.isSeller) and order.canReview}" class="card border-primary p-4 mb-4">
+                <h5 class="fw-bold text-primary mb-3"><i class="bi bi-star-fill text-warning me-1"></i> Đánh Giá Uy Tín Đối Tác</h5>
+                <form th:action="@{'/orders/' + ${order.id} + '/review'}" method="post">
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Mức độ hài lòng</label>
+                        <select name="rating" class="form-select form-select-sm" required>
+                            <option value="5">⭐⭐⭐⭐⭐ (5 sao - Rất uy tín)</option>
+                            <option value="4">⭐⭐⭐⭐ (4 sao - Tốt)</option>
+                            <option value="3">⭐⭐⭐ (3 sao - Bình thường)</option>
+                            <option value="2">⭐⭐ (2 sao - Chưa hài lòng)</option>
+                            <option value="1">⭐ (1 sao - Kém)</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Nhận xét</label>
+                        <textarea name="comment" class="form-control form-control-sm" rows="2" placeholder="Chia sẻ trải nghiệm giao dịch của bạn..."></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-sm w-100 fw-bold">Gửi Đánh Giá</button>
+                </form>
+            </div>
+
+            <!-- 6. Buyer & Seller: File Complaint with Evidence Upload (FR-BI-06 / BR-27) -->
+            <div th:if="${(order.isBuyer or order.isSeller) and (order.status.name() == 'PAID' or order.status.name() == 'SHIPPED' or order.status.name() == 'COMPLETED')}" class="card border-danger p-4 mb-4">
+                <h6 class="fw-bold text-danger mb-3"><i class="bi bi-exclamation-octagon-fill me-1"></i> Gửi Khiếu Nại Đơn Hàng</h6>
+                <form th:action="@{'/orders/' + ${order.id} + '/complaint'}" method="post" enctype="multipart/form-data">
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Loại khiếu nại</label>
+                        <select name="complaintType" class="form-select form-select-sm">
+                            <option value="ITEM_NOT_AS_DESCRIBED">Hàng không đúng mô tả / lỗi hỏng</option>
+                            <option value="NOT_RECEIVED">Chưa nhận được hàng</option>
+                            <option value="SHIPPING_DELAY">Chậm giao hàng</option>
+                            <option value="OTHER"> Lý do khác</option>
+                        </select>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Nội dung chi tiết <span class="text-danger">*</span></label>
+                        <textarea name="reason" class="form-control form-control-sm" rows="2" placeholder="Mô tả rõ vấn đề cần Admin đối chất..." required></textarea>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Ảnh bằng chứng từ máy tính (tùy chọn)</label>
+                        <input type="file" id="complaintEvidenceFile" name="evidenceFile" class="form-control form-control-sm" accept="image/*">
+                        <input type="hidden" id="complaintEvidenceUrl" name="evidenceUrl">
+                        <small id="complaintUploadMsg" class="text-muted d-block mt-1">Hỗ trợ JPG, PNG, WEBP.</small>
+                    </div>
+                    <button type="submit" id="complaintSubmitBtn" class="btn btn-outline-danger btn-sm w-100 fw-bold">Gửi Khiếu Nại Lên Admin</button>
+                </form>
+                <script>
+                    document.addEventListener('DOMContentLoaded', function () {
+                        const evInput = document.getElementById('complaintEvidenceFile');
+                        const evHidden = document.getElementById('complaintEvidenceUrl');
+                        const evMsg = document.getElementById('complaintUploadMsg');
+                        const evBtn = document.getElementById('complaintSubmitBtn');
+                        if (evInput) {
+                            evInput.addEventListener('change', async function () {
+                                if (!this.files || this.files.length === 0) return;
+                                const fd = new FormData();
+                                fd.append('files', this.files[0]);
+                                evBtn.disabled = true;
+                                evMsg.innerText = 'Đang tải ảnh bằng chứng...';
+                                try {
+                                    const res = await fetch('/api/uploads/images', { method: 'POST', body: fd, credentials: 'same-origin' });
+                                    if (res.ok) {
+                                        const data = await res.json();
+                                        if (data && data.success && data.data && data.data.length > 0) {
+                                            evHidden.value = data.data[0];
+                                            evInput.value = '';
+                                            evMsg.className = 'text-success small fw-semibold d-block mt-1';
+                                            evMsg.innerText = 'Đã đính kèm ảnh bằng chứng thành công!';
+                                        }
+                                    }
+                                } catch (_) {
+                                } finally {
+                                    evBtn.disabled = false;
+                                }
+                            });
+                        }
+                    });
+                </script>
             </div>
         </div>
     </div>
