@@ -65,9 +65,9 @@ graph TD
 - **Tiền điều kiện:** Đã đăng nhập, không phải chủ sở hữu món hàng, tài khoản không bị dính án phạt cấm bid (`status = 'ACTIVE'`), phiên đấu giá đang `ACTIVE`.
 - **Luồng chính:**
   1. Người mua mở trang chi tiết phiên đấu giá.
-  2. Hệ thống hiển thị giá hiện tại, bước giá gợi ý (`current_price + step_price`) và trạng thái giá sàn (`Chưa đạt giá sàn` / `Đã đạt giá sàn`).
+  2. Hệ thống hiển thị giá hiện tại, mức đặt tối thiểu (lượt đầu là `starting_price`, từ lượt 2 là `current_price + step_price`) và trạng thái giá sàn (`Chưa đạt giá sàn` / `Đã đạt giá sàn`).
   3. Người mua nhập con số giá tối đa sẵn sàng chi trả (`max_amount`) và nhấn "Xác nhận đặt giá".
-  4. Hệ thống kiểm tra: `max_amount >= current_price + step_price`.
+  4. Hệ thống kiểm tra: lượt đầu (`bid_count == 0`) phải có `max_amount >= starting_price`; từ lượt thứ 2 trở đi phải có `max_amount >= current_price + step_price`.
   5. Hệ thống khóa dòng phiên và chạy thuật toán Proxy Bidding:
      - So khớp với giá trần cao nhất hiện tại.
      - Nhảy giá công khai lên mức tối thiểu cần thiết để dẫn đầu.

@@ -8,7 +8,7 @@
 | :--- | :--- |
 | **Dự án** | Hệ Thống Đấu Giá Trực Tuyến (Online Auction System) |
 | **Phiên bản** | 2.0 (Chuẩn hóa cơ chế Đấu giá Tự động) |
-| **Công nghệ** | Java 17, Spring Boot 3, MySQL, Flyway, Thymeleaf + Bootstrap, WebSocket |
+| **Công nghệ** | Java 17, Spring Boot 4.1, MariaDB của XAMPP (trên XAMPP gọi là MySQL, kết nối qua MySQL JDBC Driver cổng 3306, `MariaDBDialect`), Flyway, Thymeleaf + Bootstrap, WebSocket |
 | **Định hướng** | Tập trung vào cơ chế đấu giá cốt lõi: Đăng bán hàng hóa, Trả giá tự động (Proxy Bidding), Giá sàn ẩn (Reserve Price), Mua đứt (Buy It Now), Đăng lại (Relist) và Đơn hàng (Order). |
 
 ---
@@ -129,7 +129,7 @@ Cung cấp sàn thương mại điện tử chuyên biệt về đấu giá tr�
 | **BR-07** | **Bảo mật Giá sàn ẩn (Reserve Price):** Người mua chỉ thấy nhãn trạng thái *"Chưa đạt giá sàn"* hoặc *"Đã đạt giá sàn"*. Giá trị chính xác được ẩn 100% đến khi kết thúc phiên. | DECISION #4 |
 | **BR-08** | **Đạt ngưỡng Giá sàn (Reserve Met):** Khi có mức giá trần $\ge$ `reserve_price`, cờ `is_reserve_met = TRUE` được bật ngay lập tức. | Reserve Price Rule |
 | **BR-09** | **Mua đứt tức thì (Buy It Now):** Người mua chấp nhận mức giá `buy_it_now_price` sẽ mua đứt món hàng ngay lập tức; phiên đóng ngay, hủy hiệu lực các lượt bid trước đó và sinh Đơn hàng. | Instant Buy |
-| **BR-10** | **Thời điểm nút Buy It Now biến mất (2 trường hợp):** (1) Phiên không có giá sàn: nút ẩn ngay sau lượt đặt giá hợp lệ đầu tiên; (2) Phiên có giá sàn: nút chỉ ẩn khi có lượt đặt giá đạt/vượt ngưỡng giá sàn. | DECISION #5 |
+| **BR-10** | **Thời điểm nút Buy It Now biến mất (2 trường hợp):** (1) Phiên không có giá sàn: nút ẩn ngay sau lượt đặt giá hợp lệ đầu tiên; (2) Phiên có giá sàn: nút ẩn khi giá hiện tại đạt/vượt ngưỡng giá sàn (`current_price >= reserve_price`, `is_reserve_met = true`). | DECISION #5 |
 
 ### 4.4. Đơn hàng, Thanh toán & Xử lý bùng hàng
 | Mã | Nội dung quy tắc | Căn cứ thiết kế |

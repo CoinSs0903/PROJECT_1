@@ -15,7 +15,7 @@
 - **Ngôn ngữ:** Java 17 (OpenJDK Temurin 17)
 - **Framework:** Spring Boot (Spring Web MVC, Spring Data JPA, Spring Security, Spring WebSocket STOMP, Validation)
 - **Giao diện:** Thymeleaf + Bootstrap 5 (CDN) + Vanilla JavaScript
-- **Cơ sở dữ liệu:** MySQL 8.x (qua XAMPP, port 3306)
+- **Cơ sở dữ liệu:** MariaDB của XAMPP (trên XAMPP vẫn gọi là MySQL, kết nối qua MySQL JDBC Driver cổng `3306`, cấu hình `MariaDBDialect`)
   - Database chính: `auction_db`
   - Database kiểm thử: `auction_test`
   - Tài khoản kết nối: `auction` / `auction`

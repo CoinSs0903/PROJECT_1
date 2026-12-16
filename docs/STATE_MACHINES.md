@@ -74,10 +74,10 @@ stateDiagram-v2
     PAID --> SHIPPED: Seller cập nhật mã vận đơn (tracking_number)
     SHIPPED --> DELIVERED: Buyer xác nhận đã nhận hàng / Auto-delivered sau 7 ngày
     
-    DELIVERED --> COMPLETED: Không có khiếu nại sau 3 ngày -> Giải ngân cho Seller (trừ 5% phí)
+    DELIVERED --> COMPLETED: Không có khiếu nại sau 7 ngày -> Giải ngân cho Seller (trừ 5% phí)
     
     SHIPPED --> DISPUTED: Buyer mở khiếu nại hàng lỗi / không nhận được hàng
-    DELIVERED --> DISPUTED: Buyer mở khiếu nại trong hạn 3 ngày
+    DELIVERED --> DISPUTED: Buyer mở khiếu nại trong hạn 7 ngày
     
     DISPUTED --> COMPLETED: Admin phán quyết Seller thắng -> Giải ngân
     DISPUTED --> REFUNDED: Admin phán quyết Buyer thắng -> Hoàn tiền ví Buyer
