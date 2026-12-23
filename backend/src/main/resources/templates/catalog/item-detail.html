@@ -16,7 +16,10 @@
             </div>
 
             <!-- Cho phép người bán cập nhật / thay ảnh từ máy tính ngay cho món hàng hiện có -->
-            <div class="card p-3" th:if="${isOwner}">
+            <div class="alert alert-warning py-2 small mb-3" th:if="${isOwner and itemLocked}">
+                <i class="bi bi-lock-fill me-1"></i> Sản phẩm đang có phiên đấu giá hoạt động/đã lên lịch nên không thể sửa thông tin, ảnh hoặc xóa.
+            </div>
+            <div class="card p-3" th:if="${isOwner and !itemLocked}">
                 <h6 class="fw-bold mb-2"><i class="bi bi-camera text-primary me-1"></i> Cập nhật ảnh sản phẩm từ máy tính</h6>
                 <form id="updateImagesForm" th:action="@{'/items/' + ${item.id} + '/images'}" method="post" enctype="multipart/form-data">
                     <div class="input-group input-group-sm mb-2">
@@ -43,6 +46,43 @@
                 <div class="border-top border-bottom py-3 my-3">
                     <h6 class="fw-bold text-dark mb-2">Mô tả sản phẩm:</h6>
                     <p class="text-muted" style="white-space: pre-line;" th:text="${item.description}">Chi tiết mô tả sản phẩm ở đây...</p>
+                </div>
+
+                <!-- Seller chỉnh sửa thông tin sản phẩm khi chưa lên sàn -->
+                <div th:if="${isOwner and !itemLocked}" class="border border-primary rounded-3 p-3 mb-3 bg-light">
+                    <h6 class="fw-bold text-primary mb-2"><i class="bi bi-pencil-square me-1"></i> Chỉnh Sửa Thông Tin Sản Phẩm</h6>
+                    <form th:action="@{'/items/' + ${item.id} + '/update'}" method="post" class="row g-2">
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold mb-1">Tên sản phẩm</label>
+                            <input type="text" name="title" class="form-control form-control-sm" th:value="${item.title}" required maxlength="255">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold mb-1">Danh mục</label>
+                            <select name="categoryId" class="form-select form-select-sm" required>
+                                <option th:each="cat : ${categories}" th:value="${cat.id}"
+                                        th:text="${cat.name}" th:selected="${cat.id == item.categoryId}"></option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold mb-1">Tình trạng</label>
+                            <select name="itemCondition" class="form-select form-select-sm">
+                                <option value="NEW" th:selected="${item.itemCondition.name() == 'NEW'}">Mới</option>
+                                <option value="LIKE_NEW" th:selected="${item.itemCondition.name() == 'LIKE_NEW'}">Như mới</option>
+                                <option value="USED" th:selected="${item.itemCondition.name() == 'USED'}">Đã qua sử dụng</option>
+                            </select>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold mb-1">Mô tả</label>
+                            <textarea name="description" class="form-control form-control-sm" rows="3" th:text="${item.description}"></textarea>
+                        </div>
+                        <div class="col-12 d-flex gap-2">
+                            <button type="submit" class="btn btn-primary btn-sm fw-bold"><i class="bi bi-save me-1"></i>Lưu Thay Đổi</button>
+                        </div>
+                    </form>
+                    <form th:action="@{'/items/' + ${item.id} + '/delete'}" method="post" class="mt-2"
+                          onsubmit="return confirm('Bạn chắc chắn muốn xóa sản phẩm này?');">
+                        <button type="submit" class="btn btn-outline-danger btn-sm fw-semibold"><i class="bi bi-trash me-1"></i>Xóa Sản Phẩm</button>
+                    </form>
                 </div>
 
                 <!-- Khung Tích Hợp Kiểm Duyệt & Lên Lịch Đấu Giá Dành Cho Admin Ngay Trong Trang Mặt Hàng -->

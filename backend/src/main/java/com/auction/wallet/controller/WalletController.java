@@ -29,9 +29,11 @@ public class WalletController {
         }
         Long userId = userDetails.getId();
         long balance = walletService.getAvailableBalance(userId);
+        long frozenBalance = walletService.getFrozenBalance(userId);
         List<Transaction> transactions = walletService.getTransactions(userId);
 
         model.addAttribute("balance", balance);
+        model.addAttribute("frozenBalance", frozenBalance);
         model.addAttribute("transactions", transactions);
         return "wallet/index";
     }

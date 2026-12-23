@@ -67,6 +67,82 @@ public class WalletService implements WalletFacade {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public long getFrozenBalance(Long userId) {
+        return walletRepository.findByUserId(userId)
+                .map(Wallet::getFrozenBalance)
+                .orElse(0L);
+    }
+
+    @Override
+    @Transactional
+    public void freezeFunds(Long userId, long amount, String idempotencyKey) {
+        if (amount <= 0) {
+            throw new AppException(ErrorCode.INVALID_TRANSACTION_AMOUNT, "Số tiền đóng băng phải lớn hơn 0");
+        }
+        if (transactionRepository.existsByIdempotencyKey(idempotencyKey)) {
+            return;
+        }
+        getOrCreateUserWallet(userId);
+        Wallet wallet = walletRepository.findByUserIdForUpdate(userId)
+                .orElseThrow(() -> new AppException(ErrorCode.WALLET_NOT_FOUND));
+        if (wallet.getAvailableBalance() < amount) {
+            throw new AppException(ErrorCode.INSUFFICIENT_BALANCE,
+                    "Số dư khả dụng không đủ để đặt giá. Cần " + amount + " VNĐ (khả dụng: " + wallet.getAvailableBalance() + " VNĐ).");
+        }
+        long before = wallet.getAvailableBalance();
+        long after = before - amount;
+        wallet.setAvailableBalance(after);
+        wallet.setFrozenBalance(wallet.getFrozenBalance() + amount);
+        walletRepository.save(wallet);
+
+        Transaction tx = new Transaction();
+        tx.setWalletId(wallet.getId());
+        tx.setTransactionType(TransactionType.FREEZE_BID);
+        tx.setAmount(amount);
+        tx.setBalanceBefore(before);
+        tx.setBalanceAfter(after);
+        tx.setIdempotencyKey(idempotencyKey);
+        tx.setDescription("Đóng băng tiền đặt giá (Escrow): -" + amount + " VNĐ");
+        transactionRepository.save(tx);
+    }
+
+    @Override
+    @Transactional
+    public void unfreezeFunds(Long userId, long amount, String idempotencyKey) {
+        if (amount <= 0) {
+            return;
+        }
+        if (transactionRepository.existsByIdempotencyKey(idempotencyKey)) {
+            return;
+        }
+        Wallet wallet = walletRepository.findByUserIdForUpdate(userId)
+                .orElse(null);
+        if (wallet == null) {
+            return;
+        }
+        long release = Math.min(amount, wallet.getFrozenBalance());
+        if (release <= 0) {
+            return;
+        }
+        long before = wallet.getAvailableBalance();
+        long after = before + release;
+        wallet.setAvailableBalance(after);
+        wallet.setFrozenBalance(wallet.getFrozenBalance() - release);
+        walletRepository.save(wallet);
+
+        Transaction tx = new Transaction();
+        tx.setWalletId(wallet.getId());
+        tx.setTransactionType(TransactionType.UNFREEZE_BID);
+        tx.setAmount(release);
+        tx.setBalanceBefore(before);
+        tx.setBalanceAfter(after);
+        tx.setIdempotencyKey(idempotencyKey);
+        tx.setDescription("Hoàn tiền đóng băng đặt giá (Escrow): +" + release + " VNĐ");
+        transactionRepository.save(tx);
+    }
+
+    @Override
     @Transactional
     public void topUp(Long userId, long amount, String idempotencyKey) {
         if (amount <= 0) {

@@ -147,7 +147,7 @@ erDiagram
         bigint total_amount "final_price + shipping_fee"
         text shipping_address "Địa chỉ nhận hàng"
         varchar tracking_number "Mã vận đơn giao hàng"
-        varchar status "AWAITING_PAYMENT, PAID, SHIPPED, COMPLETED, CANCELLED_UNPAID"
+        varchar status "AWAITING_PAYMENT, PAID, SHIPPED, DELIVERED, COMPLETED, REFUNDED, CANCELLED_UNPAID"
         datetime payment_deadline "Hạn chót thanh toán (mặc định 72h)"
         datetime created_at
         datetime updated_at
@@ -158,6 +158,7 @@ erDiagram
         bigint user_id FK "UK (NULL với ví hệ thống)"
         varchar wallet_type "USER, SYSTEM_REVENUE"
         bigint available_balance "Số dư khả dụng (CHECK >= 0)"
+        bigint frozen_balance "Số dư đóng băng/Escrow khi đặt giá (CHECK >= 0)"
         datetime created_at
         datetime updated_at
     }
@@ -165,7 +166,7 @@ erDiagram
     transactions {
         bigint id PK
         bigint wallet_id FK
-        varchar transaction_type "TOPUP, WITHDRAW, PAYMENT, PAYOUT, SERVICE_FEE"
+        varchar transaction_type "TOPUP, WITHDRAW, PAYMENT, PAYOUT, SERVICE_FEE, REFUND, FREEZE_BID, UNFREEZE_BID"
         bigint amount "Số tiền biến động"
         bigint balance_before
         bigint balance_after
@@ -230,7 +231,7 @@ erDiagram
 
 ---
 
-## 3. DANH MỤC 15 BẢNG CHUẨN HÓA (FLYWAY V1 – V4)
+## 3. DANH MỤC 15 BẢNG CHUẨN HÓA (FLYWAY V1 – V5)
 
 | STT | Tên bảng | Phân hệ | Khóa / Ràng buộc trọng tâm |
 | :-: | :--- | :--- | :--- |
@@ -242,8 +243,8 @@ erDiagram
 | 6 | `proxy_bids` | Đấu giá tự động | `UNIQUE(auction_id, bidder_id)`, `max_amount > 0` |
 | 7 | `bids` | Đấu giá tự động | Append-only, `bid_amount > 0`, `is_auto_bid`, `bid_time DATETIME(3)` |
 | 8 | `orders` | Đơn hàng | `UNIQUE(auction_id)`, `shipping_fee_confirmed`, `total_amount = final_price + shipping_fee` |
-| 9 | `wallets` | Tài chính | `UNIQUE(user_id)`, `wallet_type` (`USER`, `SYSTEM_REVENUE`), `CHECK(available_balance >= 0)` |
-| 10 | `transactions` | Tài chính | Append-only, `UNIQUE(idempotency_key)`, `balance_before`, `balance_after` |
+| 9 | `wallets` | Tài chính | `UNIQUE(user_id)`, `wallet_type` (`USER`, `SYSTEM_REVENUE`), `CHECK(available_balance >= 0)`, `CHECK(frozen_balance >= 0)` (V5) |
+| 10 | `transactions` | Tài chính | Append-only, `UNIQUE(idempotency_key)`, `balance_before`, `balance_after`, `FREEZE_BID` / `UNFREEZE_BID` |
 | 11 | `reviews` | Uy tín | `UNIQUE(order_id, reviewer_id)`, `CHECK(rating BETWEEN 1 AND 5)` |
 | 12 | `notifications` | Vận hành | `user_id`, `notification_type`, `is_read`, `action_url` |
 | 13 | `complaints` | Khiếu nại | `order_id`, `complainant_id`, `evidence_url`, `status`, `resolution_note` |

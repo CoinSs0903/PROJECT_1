@@ -10,6 +10,7 @@ import com.auction.catalog.repository.ItemImageRepository;
 import com.auction.catalog.repository.ItemRepository;
 import com.auction.common.exception.AppException;
 import com.auction.common.exception.ErrorCode;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
@@ -25,6 +26,20 @@ public class CatalogService {
     private final CategoryRepository categoryRepository;
     private final ItemRepository itemRepository;
     private final ItemImageRepository itemImageRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.auction.auction.repository.AuctionRepository auctionRepository;
+
+    private void ensureNotLocked(Long itemId) {
+        if (auctionRepository == null) return;
+        boolean locked = auctionRepository.findByItemIdOrderByCreatedAtDesc(itemId).stream()
+                .anyMatch(a -> a.getStatus() == com.auction.auction.entity.AuctionStatus.ACTIVE
+                        || a.getStatus() == com.auction.auction.entity.AuctionStatus.SCHEDULED);
+        if (locked) {
+            throw new com.auction.common.exception.AppException(com.auction.common.exception.ErrorCode.BAD_REQUEST,
+                    "Không thể sửa hoặc xóa sản phẩm khi phiên đấu giá đang hoạt động hoặc đã lên lịch.");
+        }
+    }
 
     public CatalogService(CategoryRepository categoryRepository,
                           ItemRepository itemRepository,
@@ -56,6 +71,7 @@ public class CatalogService {
         categoryRepository.save(c);
     }
 
+    @Cacheable(cacheNames = com.auction.common.config.CacheConfig.CATEGORIES, key = "'all'")
     @Transactional(readOnly = true)
     public List<Category> getAllCategories() {
         return categoryRepository.findAll();
@@ -126,6 +142,7 @@ public class CatalogService {
         if (!item.getSellerId().equals(sellerId)) {
             throw new AppException(ErrorCode.ITEM_NOT_OWNED);
         }
+        ensureNotLocked(itemId);
         List<String> cleaned = new ArrayList<>();
         if (allImageUrls != null) {
             for (String u : allImageUrls) {
@@ -166,6 +183,7 @@ public class CatalogService {
         if (!item.getSellerId().equals(sellerId)) {
             throw new AppException(ErrorCode.ITEM_NOT_OWNED);
         }
+        ensureNotLocked(itemId);
 
         Category category = getCategoryById(request.getCategoryId());
         item.setCategoryId(category.getId());

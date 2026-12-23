@@ -46,7 +46,11 @@ public class SecurityConfig {
                     "/uploads/**",
                     "/ws-auction/**",
                     "/api/categories/**",
-                    "/api/auctions/**"
+                    "/api/auctions/**",
+                    // Health check cong khai cho Load Balancer / giam sat (chi tra trang thai server + MySQL)
+                    "/actuator/health",
+                    "/actuator/health/**",
+                    "/actuator/info"
                 ).permitAll()
                 .requestMatchers("/admin/**", "/api/admin/**").hasRole("ADMIN")
                 .anyRequest().authenticated()

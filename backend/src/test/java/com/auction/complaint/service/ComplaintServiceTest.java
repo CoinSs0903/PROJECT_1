@@ -89,8 +89,10 @@ class ComplaintServiceTest {
     }
 
     @Test
-    @DisplayName("Admin xử lý khiếu nại và hoàn tiền cho người mua")
+    @DisplayName("Admin xử lý khiếu nại và hoàn tiền cho người mua (đơn đã thanh toán, chưa giải ngân)")
     void testResolveComplaint_WithRefund() {
+        order.setStatus(OrderStatus.PAID);
+        orderRepository.save(order);
         Complaint complaint = complaintService.fileComplaint(order.getId(), 1L, "ITEM_NOT_RECEIVED", "Chưa nhận được hàng", null);
 
         Complaint resolved = complaintService.resolveComplaint(complaint.getId(), 99L, "Chấp thuận khiếu nại", true);
@@ -98,6 +100,17 @@ class ComplaintServiceTest {
         assertEquals("RESOLVED", resolved.getStatus());
         assertTrue(walletFacade.refundOrderCalled);
         assertEquals(5_000_000L, walletFacade.lastRefundAmount);
+        assertEquals(OrderStatus.REFUNDED, order.getStatus());
+    }
+
+    @Test
+    @DisplayName("Không tự động hoàn tiền khi đơn đã COMPLETED (đã giải ngân cho người bán)")
+    void testResolveComplaint_RefundBlockedAfterCompleted() {
+        Complaint complaint = complaintService.fileComplaint(order.getId(), 1L, "ITEM_NOT_RECEIVED", "Chưa nhận được hàng", null);
+
+        assertThrows(IllegalStateException.class,
+                () -> complaintService.resolveComplaint(complaint.getId(), 99L, "Chấp thuận", true));
+        assertFalse(walletFacade.refundOrderCalled);
     }
 
     // --- Doubles ---

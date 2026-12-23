@@ -18,6 +18,8 @@ import com.auction.realtime.service.AuctionRealtimeNotifier;
 import com.auction.user.entity.User;
 import com.auction.user.entity.UserStatus;
 import com.auction.user.repository.UserRepository;
+import com.auction.common.config.CacheInvalidator;
+import com.auction.wallet.facade.WalletFacade;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 @Service
 public class ProxyBiddingService {
@@ -37,6 +40,32 @@ public class ProxyBiddingService {
     private final NotificationFacade notificationFacade;
     private final AuditLogFacade auditLogFacade;
     private AuctionRealtimeNotifier realtimeNotifier;
+
+    @Autowired(required = false)
+    private WalletFacade walletFacade;
+
+    @Autowired(required = false)
+    private CacheInvalidator cacheInvalidator;
+
+    private void freezeBidder(Long bidderId, long amount, Long auctionId) {
+        if (walletFacade != null && amount > 0) {
+            walletFacade.freezeFunds(bidderId, amount,
+                    "BID_FREEZE_" + auctionId + "_" + bidderId + "_" + UUID.randomUUID());
+        }
+    }
+
+    private void unfreezeBidder(Long bidderId, long amount, Long auctionId) {
+        if (walletFacade != null && bidderId != null && amount > 0) {
+            walletFacade.unfreezeFunds(bidderId, amount,
+                    "BID_UNFREEZE_" + auctionId + "_" + bidderId + "_" + UUID.randomUUID());
+        }
+    }
+
+    private void evictAuctionCaches() {
+        if (cacheInvalidator != null) {
+            cacheInvalidator.evictAuctionCaches();
+        }
+    }
 
     public ProxyBiddingService(
             AuctionRepository auctionRepository,
@@ -109,6 +138,8 @@ public class ProxyBiddingService {
 
         // Case A: First bid on the auction
         if (topProxyOpt.isEmpty()) {
+            // Khóa (đóng băng) toàn bộ mức giá trần của người đặt đầu tiên
+            freezeBidder(bidderId, maxAmount, auctionId);
             ProxyBid newProxy = bidderProxyOpt.orElseGet(ProxyBid::new);
             newProxy.setAuctionId(auctionId);
             newProxy.setBidderId(bidderId);
@@ -141,6 +172,7 @@ public class ProxyBiddingService {
 
             String maskedName = StringUtil.maskUsername(bidder.getUsername());
             notifyRealtime(auctionId, newPrice, auction.getBidCount(), maskedName, auction.isReserveMet());
+            evictAuctionCaches();
 
             return BidResultDto.success("Đặt giá thành công! Bạn đang dẫn đầu phiên đấu giá.",
                     newPrice, auction.getBidCount(), maskedName,
@@ -156,6 +188,8 @@ public class ProxyBiddingService {
                         + ") phải cao hơn mức giá tối đa hiện tại của bạn (" + MoneyUtil.formatVnd(topProxy.getMaxAmount()) + ").");
             }
 
+            // Chỉ đóng băng thêm phần chênh lệch so với mức trần cũ
+            freezeBidder(bidderId, maxAmount - topProxy.getMaxAmount(), auctionId);
             topProxy.setMaxAmount(maxAmount);
             proxyBidRepository.save(topProxy);
 
@@ -179,6 +213,7 @@ public class ProxyBiddingService {
 
             String maskedName = StringUtil.maskUsername(bidder.getUsername());
             notifyRealtime(auctionId, auction.getCurrentPrice(), auction.getBidCount(), maskedName, auction.isReserveMet());
+            evictAuctionCaches();
 
             return BidResultDto.success("Cập nhật mức giá tối đa thành công! Bạn tiếp tục dẫn đầu.",
                     auction.getCurrentPrice(), auction.getBidCount(), maskedName,
@@ -190,7 +225,9 @@ public class ProxyBiddingService {
         Long leaderId = topProxy.getBidderId();
 
         if (maxAmount > maxL) {
-            // New bidder beats the existing leader!
+            // New bidder beats the existing leader: đóng băng tiền người mới, hoàn tiền người cũ
+            freezeBidder(bidderId, maxAmount, auctionId);
+            unfreezeBidder(leaderId, maxL, auctionId);
             long newPrice = Math.min(maxAmount, maxL + MoneyUtil.calculateBidIncrement(maxL));
             if (auction.getReservePrice() != null && maxAmount >= auction.getReservePrice()) {
                 auction.setReserveMet(true);
@@ -229,12 +266,16 @@ public class ProxyBiddingService {
 
             String maskedName = StringUtil.maskUsername(bidder.getUsername());
             notifyRealtime(auctionId, newPrice, auction.getBidCount(), maskedName, auction.isReserveMet());
+            evictAuctionCaches();
 
             return BidResultDto.success("Đặt giá thành công! Bạn đang dẫn đầu phiên đấu giá.",
                     newPrice, auction.getBidCount(), maskedName,
                     auction.isReserveMet(), true);
         } else {
             // Existing leader wins automatically!
+            // Vẫn kiểm tra đủ số dư của người đặt mới rồi hoàn lại ngay vì họ bị vượt tức thì
+            freezeBidder(bidderId, maxAmount, auctionId);
+            unfreezeBidder(bidderId, maxAmount, auctionId);
             long newPrice = Math.min(maxL, maxAmount + MoneyUtil.calculateBidIncrement(maxAmount));
             if (auction.getReservePrice() != null && maxL >= auction.getReservePrice()) {
                 auction.setReserveMet(true);
@@ -275,6 +316,7 @@ public class ProxyBiddingService {
                     .orElse("***");
 
             notifyRealtime(auctionId, newPrice, auction.getBidCount(), leaderMasked, auction.isReserveMet());
+            evictAuctionCaches();
 
             // Notify bidder they are outbid immediately
             notificationFacade.sendNotification(bidderId, "OUTBID", "Giá của bạn đã bị vượt ngay lập tức!",
@@ -313,16 +355,29 @@ public class ProxyBiddingService {
         ProxyBid bidderProxy = proxyBidRepository.findByAuctionIdAndBidderId(auctionId, bidderId)
                 .orElseThrow(() -> new IllegalArgumentException("Bạn chưa từng đặt giá trong phiên này."));
 
+        boolean bidderWasLeader = proxyBidRepository.findTopByAuctionIdOrderByMaxAmountDescCreatedAtAsc(auctionId)
+                .map(p -> p.getBidderId().equals(bidderId))
+                .orElse(false);
+        long retractedMax = bidderProxy.getMaxAmount();
+
         proxyBidRepository.delete(bidderProxy);
 
         // Tính toán lại người dẫn đầu và mức giá hiện tại
         List<ProxyBid> remaining = proxyBidRepository.findByAuctionIdOrderByMaxAmountDesc(auctionId);
+        if (bidderWasLeader) {
+            // Hoàn tiền đóng băng của người vừa rút giá
+            unfreezeBidder(bidderId, retractedMax, auctionId);
+        }
         if (remaining.isEmpty()) {
             auction.setHighestBidderId(null);
             auction.setCurrentPrice(auction.getStartingPrice());
             auction.setReserveMet(false);
         } else {
             ProxyBid topLeader = remaining.get(0);
+            // Chỉ người dẫn đầu hiện tại mới giữ tiền đóng băng
+            if (bidderWasLeader) {
+                freezeBidder(topLeader.getBidderId(), topLeader.getMaxAmount(), auctionId);
+            }
             auction.setHighestBidderId(topLeader.getBidderId());
 
             long newPrice = auction.getStartingPrice();
@@ -352,6 +407,8 @@ public class ProxyBiddingService {
                 : "Chưa có";
 
         notifyRealtime(auctionId, auction.getCurrentPrice(), auction.getBidCount(), leaderMasked, auction.isReserveMet());
+
+        evictAuctionCaches();
 
         auditLogFacade.log("BID_RETRACTED", bidderId, "Auction", auctionId,
                 "Người dùng #" + bidderId + " rút lại giá với lý do: " + reason);

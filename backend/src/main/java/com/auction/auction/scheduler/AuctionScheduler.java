@@ -13,8 +13,14 @@ import com.auction.order.entity.OrderStatus;
 import com.auction.order.entity.PurchaseType;
 import com.auction.order.repository.OrderRepository;
 import com.auction.order.service.OrderService;
+import com.auction.bidding.entity.ProxyBid;
+import com.auction.bidding.repository.ProxyBidRepository;
+import com.auction.common.config.CacheInvalidator;
+import com.auction.wallet.facade.WalletFacade;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,6 +39,49 @@ public class AuctionScheduler {
     private final OrderService orderService;
     private final NotificationFacade notificationFacade;
     private final AuditLogFacade auditLogFacade;
+
+    /**
+     * Self-proxy để các lời gọi nội bộ (processExpiredAuctions/processScheduledAuctions
+     * -> closeSingleAuction/activateSingleAuction) đi qua Spring AOP, nhờ đó
+     * @Transactional và PESSIMISTIC_WRITE mới có hiệu lực.
+     */
+    @Autowired
+    @Lazy
+    private AuctionScheduler self;
+
+    @Autowired(required = false)
+    private WalletFacade walletFacade;
+
+    @Autowired(required = false)
+    private ProxyBidRepository proxyBidRepository;
+
+    @Autowired(required = false)
+    private CacheInvalidator cacheInvalidator;
+
+    private void releaseFrozenExcess(Long buyerId, Long auctionId, long frozenAmount, long keepAmount) {
+        long excess = frozenAmount - keepAmount;
+        if (walletFacade != null && buyerId != null && excess > 0) {
+            walletFacade.unfreezeFunds(buyerId, excess, "AUCTION_CLOSE_RELEASE_" + auctionId + "_" + System.nanoTime());
+        }
+    }
+
+    private void releaseFrozenAll(Long buyerId, Long auctionId, long amount) {
+        if (walletFacade != null && buyerId != null && amount > 0) {
+            walletFacade.unfreezeFunds(buyerId, amount, "AUCTION_RELEASE_" + auctionId + "_" + System.nanoTime());
+        }
+    }
+
+    private long topProxyFrozen(Long auctionId, Long bidderId) {
+        if (proxyBidRepository == null) return 0L;
+        return proxyBidRepository.findTopByAuctionIdOrderByMaxAmountDescCreatedAtAsc(auctionId)
+                .filter(p -> bidderId == null || p.getBidderId().equals(bidderId))
+                .map(ProxyBid::getMaxAmount)
+                .orElse(0L);
+    }
+
+    private AuctionScheduler transactionalSelf() {
+        return self != null ? self : this;
+    }
 
     public AuctionScheduler(
             AuctionRepository auctionRepository,
@@ -65,7 +114,7 @@ public class AuctionScheduler {
         List<Auction> expired = auctionRepository.findExpiredActiveAuctions(now);
         for (Auction a : expired) {
             try {
-                closeSingleAuction(a.getId(), now);
+                transactionalSelf().closeSingleAuction(a.getId(), now);
             } catch (Exception e) {
                 log.error("Lỗi khi tự động kết thúc phiên đấu giá #{}: {}", a.getId(), e.getMessage());
             }
@@ -93,7 +142,7 @@ public class AuctionScheduler {
         List<Auction> dueScheduled = auctionRepository.findDueScheduledAuctions(now);
         for (Auction a : dueScheduled) {
             try {
-                activateSingleAuction(a.getId(), now);
+                transactionalSelf().activateSingleAuction(a.getId(), now);
             } catch (Exception e) {
                 log.error("Lỗi khi tự động kích hoạt phiên đấu giá #{}: {}", a.getId(), e.getMessage());
             }
@@ -128,6 +177,10 @@ public class AuctionScheduler {
                     0L
             );
 
+            // Giữ đúng số tiền giá chốt đơn trong tài khoản đóng băng, hoàn phần dư (nếu có)
+            long frozen = topProxyFrozen(auction.getId(), auction.getHighestBidderId());
+            releaseFrozenExcess(auction.getHighestBidderId(), auction.getId(), frozen, auction.getCurrentPrice());
+
             // Notify winner
             notificationFacade.sendNotification(
                     auction.getHighestBidderId(),
@@ -154,8 +207,14 @@ public class AuctionScheduler {
             auditLogFacade.log("AUCTION_ENDED_SOLD", auction.getHighestBidderId(), "Auction", auction.getId(),
                     "Phiên đấu giá kết thúc có người thắng: Giá " + auction.getCurrentPrice());
 
+            if (cacheInvalidator != null) cacheInvalidator.evictAuctionCaches();
             log.info("Phiên đấu giá #{} đã kết thúc có người thắng. Đơn hàng #{} đã được tạo.", auction.getId(), order.getId());
         } else {
+            // Hoàn tiền đóng băng cho người đặt giá cao nhất khi không đạt giá sàn / không bán được
+            Long topBidderId = auction.getHighestBidderId();
+            long frozen = topProxyFrozen(auction.getId(), topBidderId);
+            releaseFrozenAll(topBidderId, auction.getId(), frozen);
+
             auction.setStatus(AuctionStatus.ENDED_UNSOLD);
             auctionRepository.save(auction);
 
@@ -170,6 +229,7 @@ public class AuctionScheduler {
             auditLogFacade.log("AUCTION_ENDED_UNSOLD", sellerId, "Auction", auction.getId(),
                     "Phiên đấu giá kết thúc không bán được (không có bid hoặc không đạt giá sàn)");
 
+            if (cacheInvalidator != null) cacheInvalidator.evictAuctionCaches();
             log.info("Phiên đấu giá #{} đã kết thúc mà không bán được.", auction.getId());
         }
     }
@@ -184,9 +244,11 @@ public class AuctionScheduler {
         auction.setStatus(AuctionStatus.ACTIVE);
         auctionRepository.save(auction);
 
-        auditLogFacade.log("AUCTION_ACTIVATED", 0L, "Auction", auction.getId(),
+        // Tác vụ hệ thống không gắn với người dùng nào -> user_id NULL (tránh vi phạm FK users(id))
+        auditLogFacade.log("AUCTION_ACTIVATED", null, "Auction", auction.getId(),
                 "Phiên đấu giá đã đến giờ bắt đầu và chuyển sang ACTIVE");
 
+        if (cacheInvalidator != null) cacheInvalidator.evictAuctionCaches();
         log.info("Phiên đấu giá #{} đã chuyển sang ACTIVE.", auction.getId());
     }
 }

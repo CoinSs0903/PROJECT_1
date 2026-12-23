@@ -23,6 +23,7 @@ import com.auction.order.entity.PurchaseType;
 import com.auction.order.service.OrderService;
 import com.auction.user.entity.User;
 import com.auction.user.repository.UserRepository;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -44,6 +45,13 @@ public class AuctionService {
     private final AuditLogFacade auditLogFacade;
     private com.auction.bidding.repository.ProxyBidRepository proxyBidRepository;
     private com.auction.order.repository.OrderRepository orderRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.auction.common.config.CacheInvalidator cacheInvalidator;
+
+    private void evictAuctionCaches() {
+        if (cacheInvalidator != null) cacheInvalidator.evictAuctionCaches();
+    }
 
     public AuctionService(
             AuctionRepository auctionRepository,
@@ -94,8 +102,8 @@ public class AuctionService {
             throw new IllegalStateException("Sản phẩm này đang chờ Admin duyệt hoặc đang có phiên đấu giá diễn ra / đã lên lịch.");
         }
 
-        if (req.getStartingPrice() < 0) {
-            throw new IllegalArgumentException("Giá khởi điểm không được âm.");
+        if (req.getStartingPrice() <= 0) {
+            throw new IllegalArgumentException("Giá khởi điểm phải lớn hơn 0.");
         }
         if (req.getShippingFee() < 0) {
             throw new IllegalArgumentException("Phí vận chuyển không được âm.");
@@ -135,6 +143,7 @@ public class AuctionService {
         auction.setStatus(initialStatus);
 
         Auction saved = auctionRepository.save(auction);
+        evictAuctionCaches();
         auditLogFacade.log("AUCTION_CREATED", sellerId, "Auction", saved.getId(),
                 "Tạo phiên đấu giá cho sản phẩm #" + item.getId() + " với giá khởi điểm " + req.getStartingPrice());
 
@@ -159,8 +168,8 @@ public class AuctionService {
             throw new IllegalStateException("Mặt hàng này đã gửi yêu cầu chờ duyệt hoặc đang có phiên đấu giá trên sàn.");
         }
 
-        if (req.getStartingPrice() < 0) {
-            throw new IllegalArgumentException("Giá khởi điểm không được âm.");
+        if (req.getStartingPrice() <= 0) {
+            throw new IllegalArgumentException("Giá khởi điểm phải lớn hơn 0.");
         }
         if (req.getShippingFee() < 0) {
             throw new IllegalArgumentException("Phí vận chuyển không được âm.");
@@ -210,6 +219,7 @@ public class AuctionService {
             }
         }
 
+        evictAuctionCaches();
         auditLogFacade.log("AUCTION_SUBMITTED", sellerId, "Auction", saved.getId(),
                 "Người bán #" + sellerId + " gửi yêu cầu duyệt đấu giá mặt hàng #" + item.getId());
 
@@ -311,6 +321,8 @@ public class AuctionService {
         return dto;
     }
 
+    @Cacheable(cacheNames = com.auction.common.config.CacheConfig.AUCTION_SEARCH,
+            key = "#keyword + '|' + #categoryId + '|' + #minPrice + '|' + #maxPrice + '|' + #sortBy")
     @Transactional(readOnly = true)
     public List<AuctionResponseDto> searchAuctions(String keyword, Long categoryId, Long minPrice, Long maxPrice, String sortBy) {
         List<Auction> activeAuctions = auctionRepository.findByStatusOrderByCreatedAtDesc(AuctionStatus.ACTIVE);
@@ -434,6 +446,7 @@ public class AuctionService {
                         + " ₫. Admin sẽ ấn định phí vận chuyển và thông báo cho bạn ngay khi người mua chuyển tiền hàng + phí vận chuyển.",
                 "/orders/" + order.getId());
 
+        evictAuctionCaches();
         auditLogFacade.log("AUCTION_BUY_IT_NOW", buyerId, "Auction", auction.getId(),
                 "Người dùng #" + buyerId + " mua ngay với mức giá " + buyItNowPrice);
 
@@ -465,10 +478,12 @@ public class AuctionService {
         auction.setStatus(AuctionStatus.CANCELED);
         auctionRepository.save(auction);
 
+        evictAuctionCaches();
         auditLogFacade.log("AUCTION_CANCELED", sellerId, "Auction", auction.getId(),
                 "Người bán #" + sellerId + " đã huỷ phiên đấu giá #" + auction.getId());
     }
 
+    @Cacheable(cacheNames = com.auction.common.config.CacheConfig.SCHEDULED_AUCTIONS, key = "'all'")
     @Transactional(readOnly = true)
     public List<AuctionResponseDto> getScheduledAuctions() {
         List<Auction> scheduled = auctionRepository.findByStatusOrderByCreatedAtDesc(AuctionStatus.SCHEDULED);

@@ -59,8 +59,9 @@ Vòng đời đơn hàng trong bảng `orders` sau khi chốt người thắng p
 - `DELIVERED`: Người mua đã nhận được hàng hoặc hệ thống tự động xác nhận sau 7 ngày.
 - `COMPLETED`: Đơn hàng hoàn tất, giải ngân tiền cho Seller (trừ phí sàn 5%).
 - `CANCELLED_UNPAID`: Quá hạn 72 giờ không thanh toán, người mua bị phạt 1 gậy (Unpaid Item Strike).
-- `DISPUTED`: Đơn hàng bị khiếu nại (Item not received / Item not as described).
 - `REFUNDED`: Giải quyết khiếu nại chấp thuận hoàn tiền cho Buyer.
+
+*(Lưu ý: Trạng thái `DISPUTED` trước đây trong thiết kế hiện chưa có trong enum `OrderStatus`; việc khiếu nại được quản lý qua bảng `complaints`.)*
 
 ### 2.1. Sơ đồ Mermaid `OrderStateMachine`
 
@@ -98,6 +99,8 @@ Bảng `transactions` là nhật ký bất biến (Append-only) ghi nhận biế
 - `PAYOUT`: Giải ngân tiền bán hàng (cộng vào ví Seller sau khi trừ phí).
 - `SERVICE_FEE`: Thu phí hoa hồng sàn 5% (cộng vào ví `SYSTEM_REVENUE`).
 - `REFUND`: Hoàn tiền đơn hàng bị hủy hoặc khiếu nại (cộng lại ví Buyer).
+- `FREEZE_BID`: Đóng băng số dư khi đặt giá (chuyển từ `available_balance` sang `frozen_balance`).
+- `UNFREEZE_BID`: Giải tỏa số dư đóng băng khi bị vượt giá hoặc kết thúc phiên (chuyển từ `frozen_balance` về `available_balance`).
 
 ---
 

@@ -6,6 +6,8 @@ public enum TransactionType {
     PAYMENT,
     PAYOUT,
     SERVICE_FEE,
-    REFUND
+    REFUND,
+    FREEZE_BID,
+    UNFREEZE_BID
 }
 

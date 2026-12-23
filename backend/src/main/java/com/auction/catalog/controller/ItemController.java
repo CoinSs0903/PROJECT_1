@@ -7,6 +7,7 @@ import com.auction.auction.repository.AuctionRepository;
 import com.auction.auction.service.AuctionService;
 import com.auction.catalog.dto.CreateItemRequest;
 import com.auction.catalog.dto.ItemResponseDto;
+import com.auction.catalog.entity.ItemCondition;
 import com.auction.catalog.service.CatalogService;
 import com.auction.common.service.FileStorageService;
 import com.auction.user.security.CustomUserDetails;
@@ -50,21 +51,19 @@ public class ItemController {
     @GetMapping
     public String listMyItems(@AuthenticationPrincipal CustomUserDetails userDetails, Model model) {
         if (userDetails != null) {
-            List<ItemResponseDto> rawItems = catalogService.getItemsBySeller(userDetails.getId());
-            List<ItemResponseDto> validItems = new ArrayList<>();
-            for (ItemResponseDto dto : rawItems) {
-                if (auctionRepository.findByItemIdOrderByCreatedAtDesc(dto.getId()).isEmpty()) {
-                    try {
-                        catalogService.deleteItemById(dto.getId());
-                    } catch (Exception ignored) {
-                    }
-                } else {
-                    validItems.add(dto);
-                }
-            }
-            model.addAttribute("items", validItems);
+            model.addAttribute("items", catalogService.getItemsBySeller(userDetails.getId()));
         }
         return "catalog/my-items";
+    }
+
+    private boolean hasLockedAuction(Long itemId) {
+        return auctionRepository.findByItemIdOrderByCreatedAtDesc(itemId).stream()
+                .anyMatch(a -> a.getStatus() == AuctionStatus.ACTIVE || a.getStatus() == AuctionStatus.SCHEDULED);
+    }
+
+    private boolean isOwner(Long itemId, Long userId) {
+        if (userId == null) return false;
+        return catalogService.getItemDetail(itemId).getSellerId().equals(userId);
     }
 
     @GetMapping("/new")
@@ -98,9 +97,9 @@ public class ItemController {
         }
 
         // Kiểm tra toàn bộ thông số đấu giá TRƯỚC khi lưu mặt hàng để mặt hàng nhập lỗi không bao giờ bị đẩy lên hệ thống
-        if (startingPrice < 0) {
+        if (startingPrice <= 0) {
             redirectAttributes.addFlashAttribute("itemRequest", request);
-            redirectAttributes.addFlashAttribute("errorMessage", "Giá khởi điểm không được âm.");
+            redirectAttributes.addFlashAttribute("errorMessage", "Giá khởi điểm phải lớn hơn 0.");
             return "redirect:/items/new";
         }
         if (shippingFee < 0) {
@@ -161,23 +160,24 @@ public class ItemController {
                 }
             }
 
-            if (orderedUrls.isEmpty()) {
-                redirectAttributes.addFlashAttribute("itemRequest", request);
-                redirectAttributes.addFlashAttribute("errorMessage", "Vui lòng chọn ít nhất 1 ảnh sản phẩm từ máy tính (hoặc nhập URL ảnh).");
-                return "redirect:/items/new";
+            // Không bắt buộc phải upload ảnh: CatalogService sẽ dùng ảnh mặc định nếu trống
+            if (!orderedUrls.isEmpty()) {
+                request.setMainImageUrl(orderedUrls.get(0));
+                request.setAdditionalImageUrls(orderedUrls.size() > 1
+                        ? new ArrayList<>(orderedUrls.subList(1, orderedUrls.size()))
+                        : new ArrayList<>());
+            } else {
+                request.setMainImageUrl(null);
+                request.setAdditionalImageUrls(new ArrayList<>());
             }
-
-            request.setMainImageUrl(orderedUrls.get(0));
-            request.setAdditionalImageUrls(orderedUrls.size() > 1
-                    ? new ArrayList<>(orderedUrls.subList(1, orderedUrls.size()))
-                    : new ArrayList<>());
 
             created = catalogService.createItem(userDetails.getId(), request);
 
             CreateAuctionRequest aucReq = new CreateAuctionRequest();
             aucReq.setItemId(created.getId());
             aucReq.setStartingPrice(startingPrice);
-            aucReq.setStepPrice(stepPrice > 0 ? stepPrice : 10000L);
+            // Theo SRS BR-10: bước giá do hệ thống tự tính theo bậc cố định
+            aucReq.setStepPrice(com.auction.common.util.MoneyUtil.calculateBidIncrement(startingPrice));
             aucReq.setReservePrice(reservePrice);
             aucReq.setBuyItNowPrice(buyItNowPrice);
             aucReq.setShippingFee(shippingFee);
@@ -199,6 +199,62 @@ public class ItemController {
         }
     }
 
+    @PostMapping("/{id}/update")
+    public String updateItemInfo(@PathVariable("id") Long id,
+                                 @AuthenticationPrincipal CustomUserDetails userDetails,
+                                 @RequestParam("title") String title,
+                                 @RequestParam(value = "description", required = false) String description,
+                                 @RequestParam("categoryId") Long categoryId,
+                                 @RequestParam(value = "itemCondition", defaultValue = "USED") ItemCondition itemCondition,
+                                 RedirectAttributes redirectAttributes) {
+        try {
+            if (userDetails == null) return "redirect:/login";
+            if (!isOwner(id, userDetails.getId())) {
+                throw new IllegalArgumentException("Bạn không có quyền chỉnh sửa sản phẩm này.");
+            }
+            if (hasLockedAuction(id)) {
+                throw new IllegalStateException("Không thể sửa sản phẩm đang có phiên đấu giá hoạt động hoặc đã lên lịch.");
+            }
+            if (title == null || title.isBlank()) {
+                throw new IllegalArgumentException("Tên sản phẩm không được để trống.");
+            }
+            CreateItemRequest req = new CreateItemRequest();
+            req.setTitle(title.trim());
+            req.setDescription(description);
+            req.setCategoryId(categoryId);
+            req.setItemCondition(itemCondition != null ? itemCondition : ItemCondition.USED);
+            catalogService.updateItem(userDetails.getId(), id, req);
+            redirectAttributes.addFlashAttribute("successMessage", "Đã cập nhật thông tin sản phẩm thành công!");
+        } catch (Exception e) {
+            redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
+        }
+        return "redirect:/items/" + id;
+    }
+
+    @PostMapping("/{id}/delete")
+    public String deleteItem(@PathVariable("id") Long id,
+                             @AuthenticationPrincipal CustomUserDetails userDetails,
+                             RedirectAttributes redirectAttributes) {
+        try {
+            if (userDetails == null) return "redirect:/login";
+            if (!isOwner(id, userDetails.getId())) {
+                throw new IllegalArgumentException("Bạn không có quyền xóa sản phẩm này.");
+            }
+            if (hasLockedAuction(id)) {
+                throw new IllegalStateException("Không thể xóa sản phẩm đang có phiên đấu giá hoạt động hoặc đã lên lịch.");
+            }
+            if (!auctionRepository.findByItemIdOrderByCreatedAtDesc(id).isEmpty()) {
+                throw new IllegalStateException("Không thể xóa sản phẩm đã có phiên đấu giá. Vui lòng hủy/gửi duyệt lại hoặc liên hệ Admin.");
+            }
+            catalogService.deleteItemById(id);
+            redirectAttributes.addFlashAttribute("successMessage", "Đã xóa sản phẩm thành công!");
+            return "redirect:/items";
+        } catch (Exception e) {
+            redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
+            return "redirect:/items/" + id;
+        }
+    }
+
     @PostMapping("/{id}/images")
     public String updateItemImages(@PathVariable("id") Long id,
                                    @AuthenticationPrincipal CustomUserDetails userDetails,
@@ -206,6 +262,13 @@ public class ItemController {
                                    @RequestParam(value = "imageFiles", required = false) List<MultipartFile> imageFiles,
                                    RedirectAttributes redirectAttributes) {
         try {
+            if (userDetails == null) return "redirect:/login";
+            if (!isOwner(id, userDetails.getId())) {
+                throw new IllegalArgumentException("Bạn không có quyền chỉnh sửa ảnh sản phẩm này.");
+            }
+            if (hasLockedAuction(id)) {
+                throw new IllegalStateException("Không thể sửa ảnh sản phẩm khi phiên đấu giá đang hoạt động hoặc đã lên lịch.");
+            }
             List<String> urls = new ArrayList<>();
             if (uploadedUrls != null) {
                 for (String u : uploadedUrls) {
@@ -244,6 +307,8 @@ public class ItemController {
 
         model.addAttribute("item", item);
         model.addAttribute("isOwner", isOwner);
+        model.addAttribute("itemLocked", hasLockedAuction(id));
+        model.addAttribute("categories", catalogService.getAllCategories());
         model.addAttribute("latestAuction", latestAuction);
         model.addAttribute("canSubmitNewAuction", canSubmitNewAuction);
         model.addAttribute("defaultStartInput", LocalDateTime.now().withSecond(0).withNano(0).format(HTML_DT_LOCAL));

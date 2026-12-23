@@ -20,6 +20,10 @@ import com.auction.notification.facade.NotificationFacade;
 import com.auction.order.entity.Order;
 import com.auction.order.repository.OrderRepository;
 import com.auction.system.service.SystemConfigService;
+import com.auction.system.service.ReportExportService;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import com.auction.user.entity.User;
 import com.auction.user.entity.UserStatus;
 import com.auction.user.repository.UserRepository;
@@ -27,6 +31,11 @@ import com.auction.user.security.CustomUserDetails;
 import com.auction.wallet.entity.Wallet;
 import com.auction.wallet.entity.WalletType;
 import com.auction.wallet.repository.WalletRepository;
+import com.auction.wallet.facade.WalletFacade;
+import com.auction.bidding.entity.ProxyBid;
+import com.auction.bidding.repository.ProxyBidRepository;
+import com.auction.common.config.CacheInvalidator;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Sort;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -63,6 +72,45 @@ public class AdminController {
     private final ComplaintService complaintService;
     private final SystemConfigService systemConfigService;
     private final com.auction.order.service.OrderService orderService;
+
+    @Autowired(required = false)
+    private WalletFacade walletFacade;
+
+    @Autowired(required = false)
+    private ProxyBidRepository proxyBidRepository;
+
+    @Autowired(required = false)
+    private CacheInvalidator cacheInvalidator;
+
+    @Autowired(required = false)
+    private ReportExportService reportExportService;
+
+    @GetMapping("/export/excel")
+    public ResponseEntity<byte[]> exportExcel() {
+        if (reportExportService == null) {
+            return ResponseEntity.status(503).body(new byte[0]);
+        }
+        byte[] data = reportExportService.exportExcel();
+        String filename = "bao-cao-he-thong-dau-gia.xlsx";
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
+                .body(data);
+    }
+
+    @GetMapping("/export/pdf")
+    public ResponseEntity<byte[]> exportPdf() {
+        if (reportExportService == null) {
+            return ResponseEntity.status(503).body(new byte[0]);
+        }
+        byte[] data = reportExportService.exportPdf();
+        String filename = "bao-cao-he-thong-dau-gia.pdf";
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
+                .body(data);
+    }
 
     public AdminController(
             UserRepository userRepository,
@@ -562,6 +610,7 @@ public class AdminController {
         }
 
         Long adminId = adminDetails != null ? adminDetails.getId() : 0L;
+        if (cacheInvalidator != null) cacheInvalidator.evictAuctionCaches();
         auditLogFacade.log("ADMIN_APPROVE_AUCTION", adminId, "Auction", auctionId,
                 "Duyệt & xếp lịch phiên #" + auctionId + " [" + targetStatus + "] từ "
                         + DateTimeUtil.formatDateTime(chosenStart) + " đến " + DateTimeUtil.formatDateTime(finalEnd));
@@ -591,6 +640,7 @@ public class AdminController {
         auction.setStatus(AuctionStatus.REJECTED);
         auction.setRejectionReason(cleanReason);
         auctionRepository.save(auction);
+        if (cacheInvalidator != null) cacheInvalidator.evictAuctionCaches();
 
         Item item = itemRepository.findById(auction.getItemId()).orElse(null);
         if (item != null) {
@@ -646,9 +696,13 @@ public class AdminController {
         }
 
         if (targetAuction == null) {
+            if (startingPrice <= 0) {
+                redirectAttributes.addFlashAttribute("errorMessage", "Giá khởi điểm phải lớn hơn 0.");
+                return "redirect:/admin#items";
+            }
             targetAuction = new Auction();
             targetAuction.setItemId(item.getId());
-            targetAuction.setStartingPrice(Math.max(0L, startingPrice));
+            targetAuction.setStartingPrice(startingPrice);
             long resolvedStep = (stepPrice > 0)
                     ? stepPrice
                     : com.auction.common.util.MoneyUtil.calculateBidIncrement(targetAuction.getStartingPrice());
@@ -723,9 +777,22 @@ public class AdminController {
             redirectAttributes.addFlashAttribute("errorMessage", "Chỉ có thể đình chỉ phiên đang chờ duyệt, đã lên lịch hoặc đang diễn ra.");
             return "redirect:/admin#auctions";
         }
+        // Hoàn tiền đóng băng cho người đang dẫn đầu (nếu có) khi Admin đình chỉ phiên
+        if (walletFacade != null && proxyBidRepository != null) {
+            Long topBidderId = auction.getHighestBidderId();
+            long frozen = proxyBidRepository.findTopByAuctionIdOrderByMaxAmountDescCreatedAtAsc(auctionId)
+                    .filter(p -> topBidderId == null || p.getBidderId().equals(topBidderId))
+                    .map(ProxyBid::getMaxAmount)
+                    .orElse(0L);
+            if (topBidderId != null && frozen > 0) {
+                walletFacade.unfreezeFunds(topBidderId, frozen, "ADMIN_CANCEL_RELEASE_" + auctionId + "_" + System.nanoTime());
+            }
+        }
+
         auction.setStatus(AuctionStatus.CANCELED);
         auction.setRejectionReason(reason);
         auctionRepository.save(auction);
+        if (cacheInvalidator != null) cacheInvalidator.evictAuctionCaches();
 
         Item item = itemRepository.findById(auction.getItemId()).orElse(null);
         if (item != null) {
@@ -768,6 +835,7 @@ public class AdminController {
         Category saved = categoryRepository.save(c);
 
         Long adminId = adminDetails != null ? adminDetails.getId() : 0L;
+        if (cacheInvalidator != null) cacheInvalidator.evictCategories();
         auditLogFacade.log("CATEGORY_CREATED", adminId, "Category", saved.getId(),
                 "Admin thêm danh mục mới: " + trimmed);
 
@@ -794,6 +862,7 @@ public class AdminController {
         categoryRepository.save(c);
 
         Long adminId = adminDetails != null ? adminDetails.getId() : 0L;
+        if (cacheInvalidator != null) cacheInvalidator.evictCategories();
         auditLogFacade.log("CATEGORY_UPDATED", adminId, "Category", id,
                 "Admin cập nhật danh mục #" + id + ": " + c.getName());
 
@@ -838,6 +907,7 @@ public class AdminController {
         categoryRepository.delete(c);
 
         Long adminId = adminDetails != null ? adminDetails.getId() : 0L;
+        if (cacheInvalidator != null) cacheInvalidator.evictCategories();
         auditLogFacade.log("CATEGORY_DELETED", adminId, "Category", id,
                 "Admin xóa danh mục #" + id + ": " + deletedName + reassignedMsg);
 
@@ -950,8 +1020,12 @@ public class AdminController {
                                    @RequestParam(value = "refundBuyer", defaultValue = "false") boolean refundBuyer,
                                    RedirectAttributes redirectAttributes) {
         Long adminId = adminDetails != null ? adminDetails.getId() : 0L;
-        complaintService.resolveComplaint(complaintId, adminId, note, refundBuyer);
-        redirectAttributes.addFlashAttribute("successMessage", "Đã xử lý khiếu nại #" + complaintId);
+        try {
+            complaintService.resolveComplaint(complaintId, adminId, note, refundBuyer);
+            redirectAttributes.addFlashAttribute("successMessage", "Đã xử lý khiếu nại #" + complaintId);
+        } catch (Exception e) {
+            redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
+        }
         return "redirect:/admin#complaints";
     }
 

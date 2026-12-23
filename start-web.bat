@@ -1,6 +1,23 @@
 @echo off
 chcp 65001 > nul
 title HỆ THỐNG ĐẤU GIÁ TRỰC TUYẾN - PROXY BIDDING
+set "CONTAINER_DIR=%~dp0..\"
+:: 0. Chi cho phep MOT cua so khoi chay (tranh mo 2 tab localhost / 2 server cung luc)
+set "TOOLS_DIR=%CONTAINER_DIR%tools"
+set "BOOT_LOCK=%TEMP%\auction_system_boot.lock"
+mkdir "%BOOT_LOCK%" 2>nul && goto :lock_ready
+powershell -NoProfile -ExecutionPolicy Bypass -File "%TOOLS_DIR%\check-launcher.ps1" -LockDir "%BOOT_LOCK%"
+if %errorlevel% equ 0 (
+    echo.
+    echo [!] He thong dang duoc khoi dong hoac dang chay o mot cua so khac.
+    echo [*] Khong mo them trinh duyet de tranh trung lap. Hay dung cua so hien co.
+    echo.
+    timeout /t 3 > nul
+    exit /b 0
+)
+mkdir "%BOOT_LOCK%" 2>nul
+if errorlevel 1 exit /b 0
+:lock_ready
 echo =======================================================================
 echo   🚀 KHỞI ĐỘNG HỆ THỐNG ĐẤU GIÁ TRỰC TUYẾN (ONLINE AUCTION SYSTEM)
 echo =======================================================================
@@ -11,7 +28,19 @@ powershell -NoProfile -Command "$c = Get-NetTCPConnection -LocalPort 3306 -State
 
 echo.
 echo [2/3] Kiểm tra giải phóng cổng 8080 nếu có tiến trình cũ...
+set "HAD_OLD_SERVER=0"
+powershell -NoProfile -Command "if (Get-NetTCPConnection -LocalPort 8080 -State Listen -ErrorAction SilentlyContinue) { exit 0 } else { exit 1 }"
+if %errorlevel% equ 0 set "HAD_OLD_SERVER=1"
 powershell -NoProfile -Command "Get-NetTCPConnection -LocalPort 8080 -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique | Where-Object { $_ -gt 0 } | ForEach-Object { Write-Host ('[*] Đang giải phóng cổng 8080 từ PID: ' + $_); taskkill /F /T /PID $_ | Out-Null }"
+
+if "%HAD_OLD_SERVER%"=="1" (
+    echo [*] Phát hiện server cũ - sao lưu dữ liệu trước khi khởi động lại...
+    call "%CONTAINER_DIR%backups\shutdown_backup.bat"
+)
+REM Nếu lần chạy trước bị sập bất thường -> khôi phục bản sao lưu gần nhất.
+call "%CONTAINER_DIR%backups\startup_check.bat"
+REM Vòng sao lưu tự động mỗi 3 giờ (cửa sổ thu nhỏ).
+start "Auction DB Auto Backup (3h)" /min cmd /c "%CONTAINER_DIR%backups\backup_loop.bat"
 timeout /t 2 > nul
 
 echo.
@@ -31,6 +60,8 @@ echo.
 
 cd /d "%~dp0backend"
 call .\mvnw.cmd test -DforkCount=0 -Dtest=TestServerRunner
+
+if exist "%BOOT_LOCK%" rmdir /s /q "%BOOT_LOCK%" > nul 2>&1
 
 pause
 

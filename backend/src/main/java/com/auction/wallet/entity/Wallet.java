@@ -17,6 +17,9 @@ public class Wallet extends BaseEntity {
     @Column(name = "available_balance", nullable = false)
     private long availableBalance = 0L;
 
+    @Column(name = "frozen_balance", nullable = false)
+    private long frozenBalance = 0L;
+
     public Wallet() {}
 
     public Long getUserId() {
@@ -42,5 +45,12 @@ public class Wallet extends BaseEntity {
     public void setAvailableBalance(long availableBalance) {
         this.availableBalance = availableBalance;
     }
-}
 
+    public long getFrozenBalance() {
+        return frozenBalance;
+    }
+
+    public void setFrozenBalance(long frozenBalance) {
+        this.frozenBalance = frozenBalance;
+    }
+}

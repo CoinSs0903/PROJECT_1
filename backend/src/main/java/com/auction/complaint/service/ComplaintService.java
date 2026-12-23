@@ -118,9 +118,8 @@ public class ComplaintService {
         Order order = orderRepository.findById(complaint.getOrderId()).orElse(null);
         if (refundBuyer) {
             if (order == null || (order.getStatus() != OrderStatus.PAID
-                    && order.getStatus() != OrderStatus.SHIPPED
-                    && order.getStatus() != OrderStatus.COMPLETED)) {
-                throw new IllegalStateException("Chỉ có thể hoàn tiền cho đơn hàng đã được người mua thanh toán.");
+                    && order.getStatus() != OrderStatus.SHIPPED)) {
+                throw new IllegalStateException("Chỉ có thể hoàn tiền tự động khi đơn hàng đã thanh toán và tiền còn trong quỹ bảo chứng (PAID/SHIPPED).");
             }
         }
 
@@ -132,6 +131,8 @@ public class ComplaintService {
         if (order != null && refundBuyer) {
             String idempotencyKey = "REFUND_" + order.getId();
             walletFacade.refundOrder(order.getBuyerId(), order.getId(), order.getTotalAmount(), idempotencyKey);
+            order.setStatus(OrderStatus.REFUNDED);
+            orderRepository.save(order);
             notificationFacade.sendNotification(order.getBuyerId(), "GENERAL", "Khiếu nại được chấp thuận & Đã hoàn tiền",
                     "Khiếu nại đơn hàng #" + order.getId() + " đã được xử lý. Số tiền " + order.getTotalAmount() + " ₫ đã được hoàn vào ví của bạn.",
                     "/wallet");

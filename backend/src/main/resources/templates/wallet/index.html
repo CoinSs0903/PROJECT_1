@@ -13,7 +13,8 @@
                     <span class="fs-6 text-white-50"><i class="bi bi-wallet2 me-1"></i> Số Dư Khả Dụng</span>
                     <span class="badge bg-light text-primary fw-bold">Ví Nội Bộ</span>
                 </div>
-                <h2 class="display-6 fw-bold mb-3" th:text="${T(com.auction.common.util.MoneyUtil).formatVnd(balance)}">0 ₫</h2>
+                <h2 class="display-6 fw-bold mb-1" th:text="${T(com.auction.common.util.MoneyUtil).formatVnd(balance)}">0 ₫</h2>
+                <div class="small text-white-50 mb-3">Đang đóng băng (Escrow): <strong th:text="${T(com.auction.common.util.MoneyUtil).formatVnd(frozenBalance)}">0 ₫</strong></div>
                 <div class="d-flex gap-2">
                     <button class="btn btn-warning fw-bold px-3" data-bs-toggle="modal" data-bs-target="#topupModal">
                         <i class="bi bi-plus-circle me-1"></i> Nạp Tiền
@@ -68,6 +69,8 @@
                                 <span th:if="${tx.transactionType.name() == 'PAYOUT'}" class="badge bg-primary">Nhận tiền bán</span>
                                 <span th:if="${tx.transactionType.name() == 'SERVICE_FEE'}" class="badge bg-warning text-dark">Phí sàn</span>
                                 <span th:if="${tx.transactionType.name() == 'REFUND'}" class="badge bg-info text-dark">Hoàn tiền</span>
+                                <span th:if="${tx.transactionType.name() == 'FREEZE_BID'}" class="badge bg-warning text-dark">Đóng băng đấu giá</span>
+                                <span th:if="${tx.transactionType.name() == 'UNFREEZE_BID'}" class="badge bg-info text-dark">Hoàn đóng băng</span>
                             </td>
                             <td th:text="${tx.description}" class="small">Mô tả giao dịch</td>
                             <td>

@@ -11,5 +11,13 @@ public interface WalletFacade {
         payoutSeller(sellerId, orderId, finalPrice, feePercent, idempotencyKey);
     }
     void refundOrder(Long buyerId, Long orderId, long amount, String idempotencyKey);
+
+    /** Đóng băng tiền khả dụng của người mua khi đặt giá trần (Escrow). */
+    default void freezeFunds(Long userId, long amount, String idempotencyKey) {}
+
+    /** Hoàn tiền đang đóng băng về số dư khả dụng. */
+    default void unfreezeFunds(Long userId, long amount, String idempotencyKey) {}
+
+    default long getFrozenBalance(Long userId) { return 0L; }
 }
 

@@ -39,6 +39,9 @@ public class OrderService {
     private com.auction.catalog.repository.ItemImageRepository itemImageRepository;
     private com.auction.system.facade.SystemConfigFacade systemConfigFacade;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.auction.common.config.CacheInvalidator cacheInvalidator;
+
     public OrderService(OrderRepository orderRepository) {
         this(orderRepository, null, null, null, null, null, null, null);
     }
@@ -210,6 +213,11 @@ public class OrderService {
             throw new IllegalArgumentException("Vui lòng cung cấp địa chỉ nhận hàng.");
         }
 
+        // Chỉ gỡ đóng băng đối với đơn thắng đấu giá (phiên có đóng băng khi bid);
+        // đơn Mua Ngay không có khoản đóng băng riêng nên trừ trực tiếp từ số dư khả dụng.
+        if (order.getPurchaseType() == PurchaseType.AUCTION_WIN) {
+            walletFacade.unfreezeFunds(buyerId, order.getFinalPrice(), "PAY_RELEASE_" + order.getId());
+        }
         // Deduct (finalPrice + shippingFee) from buyer wallet into Admin Escrow custody
         String idempotencyKey = "ORDER_PAY_" + order.getId();
         walletFacade.payOrder(buyerId, order.getId(), order.getTotalAmount(), idempotencyKey);
@@ -337,6 +345,10 @@ public class OrderService {
             return;
         }
 
+        // Hoàn tiền đóng băng của người thắng khi đơn bị hủy do quá hạn thanh toán
+        if (order.getPurchaseType() == PurchaseType.AUCTION_WIN) {
+            walletFacade.unfreezeFunds(order.getBuyerId(), order.getFinalPrice(), "UNPAID_RELEASE_" + order.getId());
+        }
         order.setStatus(OrderStatus.CANCELLED_UNPAID);
         orderRepository.save(order);
 
@@ -386,6 +398,7 @@ public class OrderService {
         newAuction.setStatus(AuctionStatus.ACTIVE);
 
         Auction saved = auctionRepository.save(newAuction);
+        if (cacheInvalidator != null) cacheInvalidator.evictAuctionCaches();
         auditLogFacade.log("AUCTION_RELISTED", sellerId, "Auction", saved.getId(),
                 "Người bán #" + sellerId + " mở bán lại món hàng #" + item.getId() + " từ phiên cũ #" + auctionId);
 
