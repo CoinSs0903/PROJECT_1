@@ -147,8 +147,10 @@ erDiagram
         bigint total_amount "final_price + shipping_fee"
         text shipping_address "Địa chỉ nhận hàng"
         varchar tracking_number "Mã vận đơn giao hàng"
-        varchar status "AWAITING_PAYMENT, PAID, SHIPPED, DELIVERED, COMPLETED, REFUNDED, CANCELLED_UNPAID"
-        datetime payment_deadline "Hạn chót thanh toán (mặc định 72h)"
+        varchar status "AWAITING_PAYMENT, PAID, SHIPPED, DELIVERED, COMPLETED, DISPUTED, REFUNDED, CANCELLED_UNPAID"
+        datetime payment_deadline "Hạn chót thanh toán (mặc định 72h sau khi chốt phí ship)"
+        datetime shipped_at "Thời điểm chuyển sang SHIPPED (V6 - tính tự xác nhận 7 ngày)"
+        datetime dispute_deadline "Hạn đối chất 48h khi đơn DISPUTED (V6)"
         datetime created_at
         datetime updated_at
     }

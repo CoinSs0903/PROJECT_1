@@ -53,8 +53,8 @@ public class AuctionApiController {
         if (userDetails == null) {
             return ResponseEntity.status(401).body(ApiResponse.error(ErrorCode.UNAUTHORIZED, "Bạn cần đăng nhập để tạo phiên đấu giá"));
         }
-        Auction created = auctionService.createAuction(userDetails.getId(), request);
-        return ResponseEntity.ok(ApiResponse.ok("Tạo phiên đấu giá thành công", created));
+        Auction created = auctionService.submitAuctionForApproval(userDetails.getId(), request);
+        return ResponseEntity.ok(ApiResponse.ok("Đã gửi yêu cầu tạo phiên đấu giá, chờ Admin duyệt", created));
     }
 
     @PostMapping("/{id}/buy-it-now")

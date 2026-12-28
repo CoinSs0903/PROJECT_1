@@ -92,7 +92,8 @@
     <div class="modal fade" id="topupModal" tabindex="-1">
         <div class="modal-dialog">
             <div class="modal-content">
-                <form th:action="@{/wallet/topup}" method="post">
+                <form th:action="@{/wallet/topup}" method="post" onsubmit="const btn=this.querySelector('button[type=submit]'); if(btn.disabled) return false; btn.disabled=true;">
+                    <input type="hidden" name="idempotencyKey" id="topupIdempotencyKey">
                     <div class="modal-header">
                         <h5 class="modal-title fw-bold"><i class="bi bi-plus-circle text-warning me-2"></i>Nạp Tiền Vào Ví</h5>
                         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
@@ -121,7 +122,8 @@
     <div class="modal fade" id="withdrawModal" tabindex="-1">
         <div class="modal-dialog">
             <div class="modal-content">
-                <form th:action="@{/wallet/withdraw}" method="post">
+                <form th:action="@{/wallet/withdraw}" method="post" onsubmit="const btn=this.querySelector('button[type=submit]'); if(btn.disabled) return false; btn.disabled=true;">
+                    <input type="hidden" name="idempotencyKey" id="withdrawIdempotencyKey">
                     <div class="modal-header">
                         <h5 class="modal-title fw-bold"><i class="bi bi-arrow-up-right-circle text-primary me-2"></i>Rút Tiền Về Ngân Hàng</h5>
                         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
@@ -144,6 +146,29 @@
             </div>
         </div>
     </div>
+    <script>
+        (function () {
+            function genKey(prefix) {
+                return prefix + '_' + (crypto.randomUUID ? crypto.randomUUID() : (Date.now() + '_' + Math.random().toString(36).slice(2)));
+            }
+            var topupModal = document.getElementById('topupModal');
+            if (topupModal) {
+                topupModal.addEventListener('show.bs.modal', function () {
+                    document.getElementById('topupIdempotencyKey').value = genKey('TOPUP');
+                    var btn = topupModal.querySelector('button[type=submit]');
+                    if (btn) btn.disabled = false;
+                });
+            }
+            var withdrawModal = document.getElementById('withdrawModal');
+            if (withdrawModal) {
+                withdrawModal.addEventListener('show.bs.modal', function () {
+                    document.getElementById('withdrawIdempotencyKey').value = genKey('WITHDRAW');
+                    var btn = withdrawModal.querySelector('button[type=submit]');
+                    if (btn) btn.disabled = false;
+                });
+            }
+        })();
+    </script>
 </div>
 </body>
 </html>

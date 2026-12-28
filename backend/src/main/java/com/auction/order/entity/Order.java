@@ -46,6 +46,12 @@ public class Order extends BaseEntity {
     @Column(name = "payment_deadline", nullable = false)
     private LocalDateTime paymentDeadline;
 
+    @Column(name = "shipped_at")
+    private LocalDateTime shippedAt;
+
+    @Column(name = "dispute_deadline")
+    private LocalDateTime disputeDeadline;
+
     public Order() {}
 
     public Long getAuctionId() {
@@ -142,6 +148,22 @@ public class Order extends BaseEntity {
 
     public void setPaymentDeadline(LocalDateTime paymentDeadline) {
         this.paymentDeadline = paymentDeadline;
+    }
+
+    public LocalDateTime getShippedAt() {
+        return shippedAt;
+    }
+
+    public void setShippedAt(LocalDateTime shippedAt) {
+        this.shippedAt = shippedAt;
+    }
+
+    public LocalDateTime getDisputeDeadline() {
+        return disputeDeadline;
+    }
+
+    public void setDisputeDeadline(LocalDateTime disputeDeadline) {
+        this.disputeDeadline = disputeDeadline;
     }
 }
 

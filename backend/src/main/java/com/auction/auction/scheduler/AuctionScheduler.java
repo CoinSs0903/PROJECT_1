@@ -136,6 +136,21 @@ public class AuctionScheduler {
         }
     }
 
+    @Scheduled(fixedDelay = 60000)
+    public void processAutoConfirmOrders() {
+        if (orderRepository == null) return;
+        LocalDateTime cutoff = LocalDateTime.now().minusDays(7);
+        List<Order> shippedOrders = orderRepository.findByStatusAndShippedAtBefore(OrderStatus.SHIPPED, cutoff);
+        for (Order o : shippedOrders) {
+            try {
+                orderService.confirmReceived(o.getId(), o.getBuyerId());
+                log.info("Đơn hàng #{} đã quá 7 ngày ở trạng thái SHIPPED. Tự động xác nhận nhận hàng và giải ngân.", o.getId());
+            } catch (Exception e) {
+                log.error("Lỗi khi tự động xác nhận nhận hàng cho đơn #{}: {}", o.getId(), e.getMessage());
+            }
+        }
+    }
+
     @Scheduled(fixedDelay = 10000)
     public void processScheduledAuctions() {
         LocalDateTime now = LocalDateTime.now();

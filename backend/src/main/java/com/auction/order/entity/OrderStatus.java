@@ -6,6 +6,7 @@ public enum OrderStatus {
     SHIPPED,
     DELIVERED,
     COMPLETED,
+    DISPUTED,
     REFUNDED,
     CANCELLED_UNPAID
 }

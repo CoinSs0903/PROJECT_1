@@ -190,7 +190,7 @@ stateDiagram-v2
     SHIPPED --> DISPUTED : Người mua gửi khiếu nại hàng lỗi
     
     DISPUTED --> COMPLETED : Admin phán quyết Người bán đúng
-    DISPUTED --> CANCELLED_REFUNDED : Admin phán quyết hoàn tiền cho Người mua
+    DISPUTED --> REFUNDED : Admin phán quyết hoàn tiền cho Người mua
     
     COMPLETED --> [*]
     CANCELLED_UNPAID --> [*]

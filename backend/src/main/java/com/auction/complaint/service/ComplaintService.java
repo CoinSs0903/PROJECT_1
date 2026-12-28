@@ -100,6 +100,18 @@ public class ComplaintService {
         complaint.setStatus("PENDING");
         Complaint saved = complaintRepository.save(complaint);
 
+        if (order.getStatus() == OrderStatus.SHIPPED || order.getStatus() == OrderStatus.PAID) {
+            order.setStatus(OrderStatus.DISPUTED);
+            order.setDisputeDeadline(LocalDateTime.now().plusHours(48));
+            orderRepository.save(order);
+
+            Long counterPartyId = order.getBuyerId().equals(complainantId) ? order.getSellerId() : order.getBuyerId();
+            notificationFacade.sendNotification(counterPartyId, "GENERAL",
+                    "Đơn hàng #" + orderId + " đang bị khiếu nại (đối chất 48 giờ)",
+                    "Đơn hàng #" + orderId + " đã chuyển sang trạng thái DISPUTED. Bạn có 48 giờ để phản hồi và cung cấp bằng chứng đối chất trước khi Admin phân xử.",
+                    "/orders/" + orderId);
+        }
+
         auditLogFacade.log("COMPLAINT_FILED", complainantId, "Complaint", saved.getId(),
                 "Khiếu nại đơn hàng #" + orderId + ": " + reason);
 
@@ -118,8 +130,9 @@ public class ComplaintService {
         Order order = orderRepository.findById(complaint.getOrderId()).orElse(null);
         if (refundBuyer) {
             if (order == null || (order.getStatus() != OrderStatus.PAID
-                    && order.getStatus() != OrderStatus.SHIPPED)) {
-                throw new IllegalStateException("Chỉ có thể hoàn tiền tự động khi đơn hàng đã thanh toán và tiền còn trong quỹ bảo chứng (PAID/SHIPPED).");
+                    && order.getStatus() != OrderStatus.SHIPPED
+                    && order.getStatus() != OrderStatus.DISPUTED)) {
+                throw new IllegalStateException("Chỉ có thể hoàn tiền tự động khi đơn hàng đã thanh toán và tiền còn trong quỹ bảo chứng (PAID/SHIPPED/DISPUTED).");
             }
         }
 

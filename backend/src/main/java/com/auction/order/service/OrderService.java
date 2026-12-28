@@ -149,9 +149,14 @@ public class OrderService {
             throw new IllegalStateException("Chỉ có thể ấn định phí vận chuyển khi đơn hàng đang ở trạng thái chờ thanh toán.");
         }
 
+        boolean wasConfirmed = order.isShippingFeeConfirmed();
         order.setShippingFee(shippingFee);
         order.setTotalAmount(order.getFinalPrice() + shippingFee);
         order.setShippingFeeConfirmed(true);
+        if (!wasConfirmed) {
+            int deadlineHours = (systemConfigFacade != null) ? systemConfigFacade.getPaymentDeadlineHours() : 72;
+            order.setPaymentDeadline(LocalDateTime.now().plusHours(deadlineHours));
+        }
         Order saved = orderRepository.save(order);
 
         Auction auction = (auctionRepository != null) ? auctionRepository.findById(order.getAuctionId()).orElse(null) : null;
@@ -273,6 +278,7 @@ public class OrderService {
 
         order.setTrackingNumber(trackingNumber.trim());
         order.setStatus(OrderStatus.SHIPPED);
+        order.setShippedAt(LocalDateTime.now());
         Order updated = orderRepository.save(order);
 
         // Notify buyer
@@ -295,8 +301,8 @@ public class OrderService {
             throw new IllegalArgumentException("Bạn không phải người mua của đơn hàng này.");
         }
 
-        if (order.getStatus() != OrderStatus.SHIPPED && order.getStatus() != OrderStatus.PAID) {
-            throw new IllegalStateException("Trạng thái đơn hàng không hợp lệ để xác nhận nhận hàng.");
+        if (order.getStatus() != OrderStatus.SHIPPED) {
+            throw new IllegalStateException("Chỉ có thể xác nhận nhận hàng khi đơn hàng đã được giao (SHIPPED).");
         }
 
         order.setStatus(OrderStatus.COMPLETED);
@@ -341,7 +347,7 @@ public class OrderService {
         Order order = orderRepository.findByIdForUpdate(orderId)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy đơn hàng: " + orderId));
 
-        if (order.getStatus() != OrderStatus.AWAITING_PAYMENT) {
+        if (order.getStatus() != OrderStatus.AWAITING_PAYMENT || !order.isShippingFeeConfirmed()) {
             return;
         }
 
@@ -382,6 +388,8 @@ public class OrderService {
             throw new IllegalArgumentException("Bạn không có quyền đăng lại sản phẩm này.");
         }
 
+        validateRelistAllowed(oldAuction, item);
+
         // Tạo phiên mới từ sản phẩm cũ
         Auction newAuction = new Auction();
         newAuction.setItemId(item.getId());
@@ -417,6 +425,8 @@ public class OrderService {
             throw new IllegalArgumentException("Bạn không có quyền đăng lại sản phẩm này.");
         }
 
+        validateRelistAllowed(oldAuction, item);
+
         Auction newAuction = new Auction();
         newAuction.setItemId(item.getId());
         newAuction.setStartingPrice(oldAuction.getStartingPrice());
@@ -443,6 +453,28 @@ public class OrderService {
         auditLogFacade.log("AUCTION_RELIST_SUBMITTED", sellerId, "Auction", saved.getId(),
                 "Người bán #" + sellerId + " gửi yêu cầu duyệt mở bán lại món #" + item.getId());
         return saved;
+    }
+
+    private void validateRelistAllowed(Auction oldAuction, Item item) {
+        AuctionStatus status = oldAuction.getStatus();
+        boolean validStatus = (status == AuctionStatus.ENDED_UNSOLD || status == AuctionStatus.CANCELED);
+        if (!validStatus && status == AuctionStatus.ENDED_SOLD) {
+            validStatus = orderRepository.findByAuctionId(oldAuction.getId())
+                    .map(o -> o.getStatus() == OrderStatus.CANCELLED_UNPAID)
+                    .orElse(false);
+        }
+        if (!validStatus) {
+            throw new IllegalStateException("Chỉ có thể mở bán lại phiên đấu giá đã kết thúc không bán được, đã hủy, hoặc đơn hàng bị hủy do quá hạn thanh toán.");
+        }
+
+        List<Auction> existing = auctionRepository.findByItemIdOrderByCreatedAtDesc(item.getId());
+        boolean hasActive = existing.stream().anyMatch(a ->
+                a.getStatus() == AuctionStatus.ACTIVE
+                        || a.getStatus() == AuctionStatus.SCHEDULED
+                        || a.getStatus() == AuctionStatus.PENDING_APPROVAL);
+        if (hasActive) {
+            throw new IllegalStateException("Sản phẩm này đang chờ Admin duyệt hoặc đang có phiên đấu giá diễn ra / đã lên lịch.");
+        }
     }
 
     @Transactional(readOnly = true)

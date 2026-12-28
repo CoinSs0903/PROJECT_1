@@ -172,6 +172,8 @@ class OrderServiceTest {
     @Test
     @DisplayName("Mở bán lại phiên đấu giá (Relist): Tạo phiên mới từ chính sản phẩm đó")
     void testRelistAuction_Success() {
+        auction.setStatus(AuctionStatus.ENDED_UNSOLD);
+        auctionRepository.save(auction);
         Auction relisted = orderService.relistAuction(auction.getId(), seller.getId());
 
         assertNotNull(relisted);
@@ -273,6 +275,9 @@ class OrderServiceTest {
         }
         @Override public List<Order> findByStatusAndPaymentDeadlineBefore(OrderStatus status, LocalDateTime deadline) {
             return store.values().stream().filter(o -> o.getStatus() == status && o.getPaymentDeadline().isBefore(deadline)).toList();
+        }
+        @Override public List<Order> findByStatusAndShippedAtBefore(OrderStatus status, LocalDateTime cutoff) {
+            return store.values().stream().filter(o -> o.getStatus() == status && o.getShippedAt() != null && o.getShippedAt().isBefore(cutoff)).toList();
         }
         @Override public <S extends Order> S save(S entity) {
             if (entity.getId() == null) entity.setId(seq.incrementAndGet());

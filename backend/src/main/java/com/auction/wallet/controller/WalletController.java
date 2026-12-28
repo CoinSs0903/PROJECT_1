@@ -41,10 +41,13 @@ public class WalletController {
     @PostMapping("/wallet/topup")
     public String topUp(@AuthenticationPrincipal CustomUserDetails userDetails,
                         @RequestParam("amount") long amount,
+                        @RequestParam(value = "idempotencyKey", required = false) String idempotencyKey,
                         RedirectAttributes redirectAttributes) {
         try {
-            String idempotencyKey = "TOPUP_" + UUID.randomUUID();
-            walletService.topUp(userDetails.getId(), amount, idempotencyKey);
+            String key = (idempotencyKey != null && !idempotencyKey.isBlank())
+                    ? idempotencyKey.trim()
+                    : "TOPUP_" + UUID.randomUUID();
+            walletService.topUp(userDetails.getId(), amount, key);
             redirectAttributes.addFlashAttribute("successMessage", "Nạp tiền thành công!");
         } catch (Exception e) {
             redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
@@ -56,10 +59,13 @@ public class WalletController {
     public String withdraw(@AuthenticationPrincipal CustomUserDetails userDetails,
                            @RequestParam("amount") long amount,
                            @RequestParam("bankAccount") String bankAccount,
+                           @RequestParam(value = "idempotencyKey", required = false) String idempotencyKey,
                            RedirectAttributes redirectAttributes) {
         try {
-            String idempotencyKey = "WITHDRAW_" + UUID.randomUUID();
-            walletService.withdraw(userDetails.getId(), amount, bankAccount, idempotencyKey);
+            String key = (idempotencyKey != null && !idempotencyKey.isBlank())
+                    ? idempotencyKey.trim()
+                    : "WITHDRAW_" + UUID.randomUUID();
+            walletService.withdraw(userDetails.getId(), amount, bankAccount, key);
             redirectAttributes.addFlashAttribute("successMessage", "Yêu cầu rút tiền thành công!");
         } catch (Exception e) {
             redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());

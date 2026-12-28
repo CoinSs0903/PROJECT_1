@@ -290,11 +290,11 @@ public class ProxyBiddingService {
             newProxy.setMaxAmount(Math.max(newProxy.getMaxAmount(), maxAmount));
             proxyBidRepository.save(newProxy);
 
-            // Record bidder B's bid
+            // Record bidder B's bid without exposing their secret maxAmount (BR-07)
             Bid bidderBid = new Bid();
             bidderBid.setAuctionId(auctionId);
             bidderBid.setBidderId(bidderId);
-            bidderBid.setBidAmount(maxAmount);
+            bidderBid.setBidAmount(minBid);
             bidderBid.setAutoBid(false);
             bidRepository.save(bidderBid);
 

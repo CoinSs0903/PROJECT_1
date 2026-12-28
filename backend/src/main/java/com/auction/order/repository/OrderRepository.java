@@ -24,5 +24,6 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     List<Order> findByBuyerIdOrderByCreatedAtDesc(Long buyerId);
     List<Order> findBySellerIdOrderByCreatedAtDesc(Long sellerId);
     List<Order> findByStatusAndPaymentDeadlineBefore(OrderStatus status, LocalDateTime deadline);
+    List<Order> findByStatusAndShippedAtBefore(OrderStatus status, LocalDateTime cutoff);
 }
 

@@ -45,6 +45,7 @@ public class AuctionService {
     private final AuditLogFacade auditLogFacade;
     private com.auction.bidding.repository.ProxyBidRepository proxyBidRepository;
     private com.auction.order.repository.OrderRepository orderRepository;
+    private com.auction.wallet.facade.WalletFacade walletFacade;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.auction.common.config.CacheInvalidator cacheInvalidator;
@@ -82,6 +83,11 @@ public class AuctionService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setOrderRepository(com.auction.order.repository.OrderRepository orderRepository) {
         this.orderRepository = orderRepository;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setWalletFacade(com.auction.wallet.facade.WalletFacade walletFacade) {
+        this.walletFacade = walletFacade;
     }
 
     @Transactional
@@ -314,7 +320,7 @@ public class AuctionService {
                         .map(u -> StringUtil.maskUsername(u.getUsername()))
                         .orElse("***");
             });
-            historyList.add(new BidHistoryDto(b.getId(), b.getBidderId(), maskedName, b.getBidAmount(), b.getBidTime(), b.isAutoBid()));
+            historyList.add(new BidHistoryDto(b.getId(), null, maskedName, b.getBidAmount(), b.getBidTime(), b.isAutoBid()));
         }
         dto.setBidHistory(historyList);
 
@@ -427,6 +433,19 @@ public class AuctionService {
         }
 
         long buyItNowPrice = auction.getBuyItNowPrice();
+        Long previousLeaderId = auction.getHighestBidderId();
+        if (previousLeaderId != null && !previousLeaderId.equals(buyerId) && proxyBidRepository != null && walletFacade != null) {
+            proxyBidRepository.findByAuctionIdAndBidderId(auctionId, previousLeaderId).ifPresent(pb -> {
+                if (pb.getMaxAmount() > 0) {
+                    walletFacade.unfreezeFunds(previousLeaderId, pb.getMaxAmount(),
+                            "BIN_UNFREEZE_" + auctionId + "_" + previousLeaderId);
+                }
+            });
+            notificationFacade.sendNotification(previousLeaderId, "OUTBID", "Phiên đấu giá đã được Mua Ngay",
+                    "Sản phẩm '" + item.getTitle() + "' (phiên #" + auctionId
+                            + ") đã kết thúc do có người Mua Ngay. Tiền đóng băng của bạn đã được hoàn trả về ví.",
+                    "/wallet");
+        }
         auction.setStatus(AuctionStatus.ENDED_SOLD);
         auction.setCurrentPrice(buyItNowPrice);
         auction.setHighestBidderId(buyerId);

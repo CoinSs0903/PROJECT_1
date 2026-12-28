@@ -239,6 +239,7 @@ class ComplaintServiceTest {
         @Override public List<Order> findByBuyerIdOrderByCreatedAtDesc(Long buyerId) { return Collections.emptyList(); }
         @Override public List<Order> findBySellerIdOrderByCreatedAtDesc(Long sellerId) { return Collections.emptyList(); }
         @Override public List<Order> findByStatusAndPaymentDeadlineBefore(OrderStatus status, LocalDateTime deadline) { return Collections.emptyList(); }
+        @Override public List<Order> findByStatusAndShippedAtBefore(OrderStatus status, LocalDateTime cutoff) { return Collections.emptyList(); }
         @Override public <S extends Order> S save(S entity) { store.put(entity.getId(), entity); return entity; }
         @Override public Optional<Order> findById(Long id) { return Optional.ofNullable(store.get(id)); }
         @Override public boolean existsById(Long id) { return store.containsKey(id); }

@@ -59,9 +59,8 @@ Vòng đời đơn hàng trong bảng `orders` sau khi chốt người thắng p
 - `DELIVERED`: Người mua đã nhận được hàng hoặc hệ thống tự động xác nhận sau 7 ngày.
 - `COMPLETED`: Đơn hàng hoàn tất, giải ngân tiền cho Seller (trừ phí sàn 5%).
 - `CANCELLED_UNPAID`: Quá hạn 72 giờ không thanh toán, người mua bị phạt 1 gậy (Unpaid Item Strike).
+- `DISPUTED`: Đơn hàng đang có khiếu nại mở từ `PAID`/`SHIPPED` với hạn đối chất 48 giờ (`dispute_deadline`).
 - `REFUNDED`: Giải quyết khiếu nại chấp thuận hoàn tiền cho Buyer.
-
-*(Lưu ý: Trạng thái `DISPUTED` trước đây trong thiết kế hiện chưa có trong enum `OrderStatus`; việc khiếu nại được quản lý qua bảng `complaints`.)*
 
 ### 2.1. Sơ đồ Mermaid `OrderStateMachine`
 

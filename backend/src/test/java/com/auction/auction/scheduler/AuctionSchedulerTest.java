@@ -279,6 +279,7 @@ class AuctionSchedulerTest {
         @Override public List<Order> findByBuyerIdOrderByCreatedAtDesc(Long buyerId) { return Collections.emptyList(); }
         @Override public List<Order> findBySellerIdOrderByCreatedAtDesc(Long sellerId) { return Collections.emptyList(); }
         @Override public List<Order> findByStatusAndPaymentDeadlineBefore(OrderStatus status, LocalDateTime deadline) { return Collections.emptyList(); }
+        @Override public List<Order> findByStatusAndShippedAtBefore(OrderStatus status, LocalDateTime cutoff) { return Collections.emptyList(); }
         @Override public <S extends Order> S save(S entity) {
             if (entity.getId() == null) entity.setId(seq.incrementAndGet());
             store.put(entity.getId(), entity);
