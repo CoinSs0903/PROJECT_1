@@ -187,6 +187,10 @@
                         <strong class="text-success" th:text="${T(com.auction.common.util.MoneyUtil).formatVnd(walletBalance)}">2.000.000 ₫</strong>
                     </div>
                     <div class="d-flex justify-content-between mb-1">
+                        <span class="text-muted small">Đang đóng băng cho đơn này (gỡ khi thanh toán):</span>
+                        <strong class="text-warning" th:text="${T(com.auction.common.util.MoneyUtil).formatVnd(orderFrozenAmount)}">1.000.000 ₫</strong>
+                    </div>
+                    <div class="d-flex justify-content-between mb-1">
                         <span class="text-muted small">Tiền hàng + Phí vận chuyển:</span>
                         <span class="small" th:text="${T(com.auction.common.util.MoneyUtil).formatVnd(order.finalPrice) + ' + ' + T(com.auction.common.util.MoneyUtil).formatVnd(order.shippingFee)}"></span>
                     </div>
@@ -196,7 +200,7 @@
                     </div>
                 </div>
 
-                <div th:if="${walletBalance >= order.totalAmount}">
+                <div th:if="${walletBalance + orderFrozenAmount >= order.totalAmount}">
                     <form th:action="@{'/orders/' + ${order.id} + '/pay'}" method="post">
                         <div class="mb-3">
                             <label class="form-label small fw-semibold">Địa chỉ nhận hàng <span class="text-danger">*</span></label>
@@ -207,9 +211,9 @@
                         </button>
                     </form>
                 </div>
-                <div th:unless="${walletBalance >= order.totalAmount}">
+                <div th:unless="${walletBalance + orderFrozenAmount >= order.totalAmount}">
                     <div class="alert alert-danger py-2 small mb-3">
-                        <i class="bi bi-exclamation-triangle-fill me-1"></i> Số dư ví của bạn không đủ để thanh toán.
+                        <i class="bi bi-exclamation-triangle-fill me-1"></i> Số dư ví của bạn không đủ để thanh toán (cần thêm phí vận chuyển sau khi gỡ khoản đóng băng).
                     </div>
                     <a th:href="@{/wallet}" class="btn btn-primary w-100 fw-bold">
                         <i class="bi bi-plus-circle me-1"></i> Nạp Thêm Tiền Vào Ví

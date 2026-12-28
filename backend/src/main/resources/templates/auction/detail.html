@@ -138,7 +138,8 @@
                         <div>
                             <span class="badge bg-warning text-dark fw-bold mb-1"><i class="bi bi-lightning-charge-fill me-1"></i>Mua Ngay (Buy It Now)</span>
                             <h4 class="fw-bold text-dark mb-0" th:text="${T(com.auction.common.util.MoneyUtil).formatVnd(auction.buyItNowPrice)}">500.000 ₫</h4>
-                            <small class="text-muted">Chốt đơn ngay mà không cần chờ đấu giá kết thúc</small>
+                            <small class="text-muted d-block">Chốt đơn ngay mà không cần chờ đấu giá kết thúc</small>
+                            <small class="text-muted d-block mt-1">Tiền mua ngay sẽ được tạm đóng băng từ ví khả dụng cho tới khi thanh toán hoặc đơn bị huỷ do quá hạn.</small>
                         </div>
                         <div sec:authorize="isAuthenticated()">
                             <form th:if="${!auction.userIsSeller}" th:action="@{'/auctions/' + ${auction.id} + '/buy-it-now'}" method="post"

@@ -88,7 +88,7 @@ public class WalletService implements WalletFacade {
                 .orElseThrow(() -> new AppException(ErrorCode.WALLET_NOT_FOUND));
         if (wallet.getAvailableBalance() < amount) {
             throw new AppException(ErrorCode.INSUFFICIENT_BALANCE,
-                    "Số dư khả dụng không đủ để đặt giá. Cần " + amount + " VNĐ (khả dụng: " + wallet.getAvailableBalance() + " VNĐ).");
+                    "Số dư khả dụng không đủ để đóng băng tiền. Cần " + amount + " VNĐ (khả dụng: " + wallet.getAvailableBalance() + " VNĐ).");
         }
         long before = wallet.getAvailableBalance();
         long after = before - amount;
@@ -103,7 +103,7 @@ public class WalletService implements WalletFacade {
         tx.setBalanceBefore(before);
         tx.setBalanceAfter(after);
         tx.setIdempotencyKey(idempotencyKey);
-        tx.setDescription("Đóng băng tiền đặt giá (Escrow): -" + amount + " VNĐ");
+        tx.setDescription("Đóng băng tiền đặt giá / Mua ngay (Escrow): -" + amount + " VNĐ");
         transactionRepository.save(tx);
     }
 
@@ -138,7 +138,7 @@ public class WalletService implements WalletFacade {
         tx.setBalanceBefore(before);
         tx.setBalanceAfter(after);
         tx.setIdempotencyKey(idempotencyKey);
-        tx.setDescription("Hoàn tiền đóng băng đặt giá (Escrow): +" + release + " VNĐ");
+        tx.setDescription("Hoàn tiền đóng băng đặt giá / Mua ngay (Escrow): +" + release + " VNĐ");
         transactionRepository.save(tx);
     }
 

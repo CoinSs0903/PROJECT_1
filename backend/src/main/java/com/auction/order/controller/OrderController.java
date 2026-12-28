@@ -56,8 +56,13 @@ public class OrderController {
             return "redirect:/orders";
         }
         long walletBalance = walletFacade.getAvailableBalance(userDetails.getId());
+        long frozenBalance = walletFacade.getFrozenBalance(userDetails.getId());
+        // Khoản đóng băng của đơn hiện tại sẽ được gỡ ra khi thanh toán, nên được tính vào khả năng chi trả.
+        long orderFrozenAmount = Math.min(order.getFinalPrice(), frozenBalance);
         model.addAttribute("order", order);
         model.addAttribute("walletBalance", walletBalance);
+        model.addAttribute("frozenBalance", frozenBalance);
+        model.addAttribute("orderFrozenAmount", orderFrozenAmount);
         return "order/detail";
     }
 

@@ -218,11 +218,9 @@ public class OrderService {
             throw new IllegalArgumentException("Vui lòng cung cấp địa chỉ nhận hàng.");
         }
 
-        // Chỉ gỡ đóng băng đối với đơn thắng đấu giá (phiên có đóng băng khi bid);
-        // đơn Mua Ngay không có khoản đóng băng riêng nên trừ trực tiếp từ số dư khả dụng.
-        if (order.getPurchaseType() == PurchaseType.AUCTION_WIN) {
-            walletFacade.unfreezeFunds(buyerId, order.getFinalPrice(), "PAY_RELEASE_" + order.getId());
-        }
+        // Gỡ khoản đóng băng tiền hàng của cả đơn thắng đấu giá và đơn Mua Ngay
+        // (cả hai đều đã đóng băng finalPrice khi bid / mua ngay), rồi mới trừ tổng tiền hàng + phí ship.
+        walletFacade.unfreezeFunds(buyerId, order.getFinalPrice(), "PAY_RELEASE_" + order.getId());
         // Deduct (finalPrice + shippingFee) from buyer wallet into Admin Escrow custody
         String idempotencyKey = "ORDER_PAY_" + order.getId();
         walletFacade.payOrder(buyerId, order.getId(), order.getTotalAmount(), idempotencyKey);
@@ -351,10 +349,9 @@ public class OrderService {
             return;
         }
 
-        // Hoàn tiền đóng băng của người thắng khi đơn bị hủy do quá hạn thanh toán
-        if (order.getPurchaseType() == PurchaseType.AUCTION_WIN) {
-            walletFacade.unfreezeFunds(order.getBuyerId(), order.getFinalPrice(), "UNPAID_RELEASE_" + order.getId());
-        }
+        // Hoàn tiền đóng băng của người mua khi đơn bị hủy do quá hạn thanh toán
+        // (áp dụng cho cả đơn thắng đấu giá và đơn Mua Ngay).
+        walletFacade.unfreezeFunds(order.getBuyerId(), order.getFinalPrice(), "UNPAID_RELEASE_" + order.getId());
         order.setStatus(OrderStatus.CANCELLED_UNPAID);
         orderRepository.save(order);
 
@@ -362,7 +359,7 @@ public class OrderService {
         userService.recordUnpaidStrike(order.getBuyerId());
 
         notificationFacade.sendNotification(order.getBuyerId(), "GENERAL", "Bị phạt vi phạm bùng hàng (Strike)",
-                "Đơn hàng #" + order.getId() + " đã bị huỷ do quá hạn 72 giờ không thanh toán. Tài khoản của bạn bị phạt 1 điểm gậy vi phạm bùng hàng.",
+                "Đơn hàng #" + order.getId() + " đã bị huỷ do quá hạn 72 giờ không thanh toán. Khoản tiền đóng băng của bạn đã được hoàn trả vào ví khả dụng. Tài khoản của bạn bị phạt 1 điểm gậy vi phạm bùng hàng.",
                 "/orders/" + order.getId());
 
         notificationFacade.sendNotification(order.getSellerId(), "GENERAL", "Đơn hàng bị huỷ do người mua không thanh toán",

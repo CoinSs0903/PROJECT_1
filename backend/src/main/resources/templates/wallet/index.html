@@ -69,7 +69,7 @@
                                 <span th:if="${tx.transactionType.name() == 'PAYOUT'}" class="badge bg-primary">Nhận tiền bán</span>
                                 <span th:if="${tx.transactionType.name() == 'SERVICE_FEE'}" class="badge bg-warning text-dark">Phí sàn</span>
                                 <span th:if="${tx.transactionType.name() == 'REFUND'}" class="badge bg-info text-dark">Hoàn tiền</span>
-                                <span th:if="${tx.transactionType.name() == 'FREEZE_BID'}" class="badge bg-warning text-dark">Đóng băng đấu giá</span>
+                                <span th:if="${tx.transactionType.name() == 'FREEZE_BID'}" class="badge bg-warning text-dark">Đóng băng đặt giá / Mua ngay</span>
                                 <span th:if="${tx.transactionType.name() == 'UNFREEZE_BID'}" class="badge bg-info text-dark">Hoàn đóng băng</span>
                             </td>
                             <td th:text="${tx.description}" class="small">Mô tả giao dịch</td>

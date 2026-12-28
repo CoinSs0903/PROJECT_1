@@ -123,9 +123,28 @@ class OrderServiceTest {
         assertEquals("Số 123 Đường Cầu Giấy, Hà Nội", paid.getShippingAddress());
         assertTrue(walletFacade.payOrderCalled);
         assertEquals(25_000_000L, walletFacade.lastPaidAmount);
+        assertTrue(walletFacade.unfreezeCalled);
+        assertEquals(25_000_000L, walletFacade.lastUnfrozenAmount);
 
         // Notify seller
         assertTrue(notificationFacade.notifications.stream().anyMatch(n -> n.contains("ORDER_PAID:20")));
+    }
+
+    @Test
+    @DisplayName("Thanh toán đơn Mua Ngay: gỡ đóng băng tiền hàng rồi trừ tổng tiền hàng + phí ship")
+    void testCheckoutAndPay_BuyItNowReleasesFrozenFunds() {
+        order.setPurchaseType(PurchaseType.BUY_IT_NOW);
+        order.setShippingFee(3_000L);
+        order.setShippingFeeConfirmed(true);
+        order.setTotalAmount(25_003_000L);
+        orderRepository.save(order);
+
+        Order paid = orderService.checkoutAndPay(order.getId(), buyer.getId(), "Số 123 Đường Cầu Giấy, Hà Nội");
+
+        assertEquals(OrderStatus.PAID, paid.getStatus());
+        assertTrue(walletFacade.unfreezeCalled);
+        assertEquals(25_000_000L, walletFacade.lastUnfrozenAmount);
+        assertEquals(25_003_000L, walletFacade.lastPaidAmount);
     }
 
     @Test
@@ -165,8 +184,27 @@ class OrderServiceTest {
 
         Order cancelled = orderRepository.findById(order.getId()).orElseThrow();
         assertEquals(OrderStatus.CANCELLED_UNPAID, cancelled.getStatus());
+        assertTrue(walletFacade.unfreezeCalled);
+        assertEquals(25_000_000L, walletFacade.lastUnfrozenAmount);
         assertTrue(userService.strikeRecorded);
         assertEquals(buyer.getId(), userService.lastStrikedUserId);
+    }
+
+    @Test
+    @DisplayName("Quá hạn thanh toán đơn Mua Ngay: huỷ đơn và hoàn khoản tiền đã đóng băng")
+    void testCancelUnpaidOrder_BuyItNowReleasesFrozenFunds() {
+        order.setPurchaseType(PurchaseType.BUY_IT_NOW);
+        order.setShippingFeeConfirmed(true);
+        order.setShippingFee(3_000L);
+        order.setTotalAmount(25_003_000L);
+        orderRepository.save(order);
+
+        orderService.cancelUnpaidOrder(order.getId());
+
+        Order cancelled = orderRepository.findById(order.getId()).orElseThrow();
+        assertEquals(OrderStatus.CANCELLED_UNPAID, cancelled.getStatus());
+        assertTrue(walletFacade.unfreezeCalled);
+        assertEquals(25_000_000L, walletFacade.lastUnfrozenAmount);
     }
 
     @Test
@@ -212,6 +250,8 @@ class OrderServiceTest {
     static class DummyWalletFacade implements WalletFacade {
         boolean payOrderCalled = false;
         long lastPaidAmount = 0L;
+        boolean unfreezeCalled = false;
+        long lastUnfrozenAmount = 0L;
         boolean payoutSellerCalled = false;
         long lastFinalPrice = 0L;
         long lastShippingFee = 0L;
@@ -235,6 +275,11 @@ class OrderServiceTest {
             lastFeePercent = feePercent;
         }
         @Override public void refundOrder(Long buyerId, Long orderId, long amount, String idempotencyKey) {}
+        @Override public void freezeFunds(Long userId, long amount, String idempotencyKey) {}
+        @Override public void unfreezeFunds(Long userId, long amount, String idempotencyKey) {
+            unfreezeCalled = true;
+            lastUnfrozenAmount = amount;
+        }
     }
 
     static class DummyUserService extends UserService {

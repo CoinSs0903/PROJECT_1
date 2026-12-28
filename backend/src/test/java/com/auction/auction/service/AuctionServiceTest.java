@@ -25,6 +25,7 @@ import com.auction.order.service.OrderService;
 import com.auction.user.entity.User;
 import com.auction.user.entity.UserStatus;
 import com.auction.user.repository.UserRepository;
+import com.auction.wallet.facade.WalletFacade;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -214,6 +215,27 @@ class AuctionServiceTest {
     }
 
     @Test
+    @DisplayName("Mua ngay đóng băng đúng giá Mua Ngay từ ví người mua")
+    void testBuyItNow_FreezesBuyerFunds() {
+        DummyWalletFacade walletFacade = new DummyWalletFacade();
+        auctionService.setWalletFacade(walletFacade);
+
+        CreateAuctionRequest req = new CreateAuctionRequest();
+        req.setItemId(item.getId());
+        req.setStartingPrice(10_000_000L);
+        req.setStepPrice(500_000L);
+        req.setBuyItNowPrice(20_000_000L);
+        Auction created = auctionService.createAuction(seller.getId(), req);
+
+        Order order = auctionService.executeBuyItNow(created.getId(), buyer.getId());
+
+        assertNotNull(order);
+        assertEquals(buyer.getId(), walletFacade.lastFrozenUserId);
+        assertEquals(20_000_000L, walletFacade.lastFrozenAmount);
+        assertEquals("BIN_FREEZE_" + created.getId() + "_" + buyer.getId(), walletFacade.lastFreezeKey);
+    }
+
+    @Test
     @DisplayName("Người bán tự mua ngay sản phẩm của mình sẽ bị từ chối")
     void testBuyItNow_SellerCannotBuyOwnItem() {
         CreateAuctionRequest req = new CreateAuctionRequest();
@@ -296,6 +318,26 @@ class AuctionServiceTest {
 
     static class DummyAuditFacade implements AuditLogFacade {
         @Override public void log(String action, Long userId, String entityName, Long entityId, String details) {}
+    }
+
+    static class DummyWalletFacade implements WalletFacade {
+        Long lastFrozenUserId;
+        long lastFrozenAmount;
+        String lastFreezeKey;
+
+        @Override public long getAvailableBalance(Long userId) { return Long.MAX_VALUE; }
+        @Override public void createWalletForUser(Long userId) {}
+        @Override public void topUp(Long userId, long amount, String idempotencyKey) {}
+        @Override public void withdraw(Long userId, long amount, String bankAccount, String idempotencyKey) {}
+        @Override public void payOrder(Long buyerId, Long orderId, long amount, String idempotencyKey) {}
+        @Override public void payoutSeller(Long sellerId, Long orderId, long finalPrice, double feePercent, String idempotencyKey) {}
+        @Override public void refundOrder(Long buyerId, Long orderId, long amount, String idempotencyKey) {}
+        @Override public void freezeFunds(Long userId, long amount, String idempotencyKey) {
+            lastFrozenUserId = userId;
+            lastFrozenAmount = amount;
+            lastFreezeKey = idempotencyKey;
+        }
+        @Override public void unfreezeFunds(Long userId, long amount, String idempotencyKey) {}
     }
 
     static class InMemoryAuctionRepo implements AuctionRepository {

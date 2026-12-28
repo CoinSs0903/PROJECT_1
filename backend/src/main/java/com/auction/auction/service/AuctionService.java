@@ -16,6 +16,7 @@ import com.auction.catalog.entity.ItemImage;
 import com.auction.catalog.repository.CategoryRepository;
 import com.auction.catalog.repository.ItemImageRepository;
 import com.auction.catalog.repository.ItemRepository;
+import com.auction.common.util.MoneyUtil;
 import com.auction.common.util.StringUtil;
 import com.auction.notification.facade.NotificationFacade;
 import com.auction.order.entity.Order;
@@ -434,7 +435,20 @@ public class AuctionService {
 
         long buyItNowPrice = auction.getBuyItNowPrice();
         Long previousLeaderId = auction.getHighestBidderId();
-        if (previousLeaderId != null && !previousLeaderId.equals(buyerId) && proxyBidRepository != null && walletFacade != null) {
+
+        // Nếu người mua đang là người dẫn đầu phiên (có proxy bid đang đóng băng),
+        // gỡ khoản đóng băng cũ trước khi đóng băng đúng giá Mua Ngay bên dưới.
+        if (previousLeaderId != null && previousLeaderId.equals(buyerId)) {
+            if (proxyBidRepository != null && walletFacade != null) {
+                proxyBidRepository.findByAuctionIdAndBidderId(auctionId, previousLeaderId).ifPresent(pb -> {
+                    if (pb.getMaxAmount() > 0) {
+                        walletFacade.unfreezeFunds(buyerId, pb.getMaxAmount(),
+                                "BIN_RELEASE_OLD_" + auctionId + "_" + buyerId);
+                    }
+                });
+            }
+        } else if (previousLeaderId != null && proxyBidRepository != null && walletFacade != null) {
+            // Người dẫn đầu cũ khác người mua: hoàn tiền đóng băng và thông báo bị vượt giá
             proxyBidRepository.findByAuctionIdAndBidderId(auctionId, previousLeaderId).ifPresent(pb -> {
                 if (pb.getMaxAmount() > 0) {
                     walletFacade.unfreezeFunds(previousLeaderId, pb.getMaxAmount(),
@@ -446,6 +460,12 @@ public class AuctionService {
                             + ") đã kết thúc do có người Mua Ngay. Tiền đóng băng của bạn đã được hoàn trả về ví.",
                     "/wallet");
         }
+
+        // Đóng băng toàn bộ giá Mua Ngay của người mua (nếu ví không đủ, giao dịch sẽ bị từ chối và rollback).
+        if (walletFacade != null) {
+            walletFacade.freezeFunds(buyerId, buyItNowPrice, "BIN_FREEZE_" + auctionId + "_" + buyerId);
+        }
+
         auction.setStatus(AuctionStatus.ENDED_SOLD);
         auction.setCurrentPrice(buyItNowPrice);
         auction.setHighestBidderId(buyerId);
@@ -455,19 +475,21 @@ public class AuctionService {
 
         // Send notifications
         notificationFacade.sendNotification(buyerId, "AUCTION_WON", "Mua ngay thành công!",
-                "Bạn đã mua ngay thành công sản phẩm '" + item.getTitle() + "' với mức giá " + buyItNowPrice
-                        + " ₫. Vui lòng cập nhật địa chỉ nhận hàng tại đơn #" + order.getId()
-                        + " để Admin ấn định phí vận chuyển và hoàn tất thanh toán.",
+                "Bạn đã mua ngay thành công sản phẩm '" + item.getTitle() + "' với mức giá " + MoneyUtil.formatVnd(buyItNowPrice)
+                        + ". Hệ thống đã tạm đóng băng " + MoneyUtil.formatVnd(buyItNowPrice)
+                        + " từ ví khả dụng của bạn cho đơn #" + order.getId()
+                        + ". Vui lòng cập nhật địa chỉ nhận hàng và chờ Admin ấn định phí vận chuyển để hoàn tất thanh toán.",
                 "/orders/" + order.getId());
 
         notificationFacade.sendNotification(item.getSellerId(), "ITEM_SOLD", "Sản phẩm đã có người Mua Ngay!",
-                "Sản phẩm '" + item.getTitle() + "' của bạn đã có người chốt Mua Ngay với giá " + buyItNowPrice
-                        + " ₫. Admin sẽ ấn định phí vận chuyển và thông báo cho bạn ngay khi người mua chuyển tiền hàng + phí vận chuyển.",
+                "Sản phẩm '" + item.getTitle() + "' của bạn đã có người chốt Mua Ngay với giá " + MoneyUtil.formatVnd(buyItNowPrice)
+                        + ". Tiền hàng của người mua đã được tạm đóng băng. Admin sẽ ấn định phí vận chuyển và thông báo cho bạn ngay khi người mua chuyển tiền hàng + phí vận chuyển.",
                 "/orders/" + order.getId());
 
         evictAuctionCaches();
         auditLogFacade.log("AUCTION_BUY_IT_NOW", buyerId, "Auction", auction.getId(),
-                "Người dùng #" + buyerId + " mua ngay với mức giá " + buyItNowPrice);
+                "Người dùng #" + buyerId + " mua ngay với mức giá " + buyItNowPrice
+                        + " và đã đóng băng " + buyItNowPrice + " VNĐ từ ví");
 
         return order;
     }
