@@ -20,39 +20,39 @@
 
 ```mermaid
 graph TD
-    subgraph Khách vãng lai
-        G1[Xem danh sách phiên đấu giá]
-        G2[Tìm kiếm và lọc sản phẩm]
-        G3[Xem chi tiết phiên & Lịch sử trả giá]
-        G4[Đăng ký & Đăng nhập]
+    subgraph Guest["Khách vãng lai"]
+        G1["Xem danh sách phiên đấu giá"]
+        G2["Tìm kiếm và lọc sản phẩm"]
+        G3["Xem chi tiết phiên và Lịch sử trả giá"]
+        G4["Đăng ký và Đăng nhập"]
     end
 
-    subgraph Người mua (Buyer)
-        B1[Đặt mức giá trần Max Bid]
-        B2[Sử dụng tính năng Mua ngay Buy It Now]
-        B3[Quản lý Ví cá nhân: Nạp / Rút]
-        B4[Thanh toán đơn hàng trúng đấu giá]
-        B5[Xác nhận đã nhận hàng]
-        B6[Đánh giá người bán & Gửi khiếu nại]
-        B7[Xem danh sách thông báo]
+    subgraph Buyer["Người mua (Buyer)"]
+        B1["Đặt mức giá trần Max Bid"]
+        B2["Sử dụng tính năng Mua ngay Buy It Now"]
+        B3["Quản lý Ví cá nhân: Nạp / Rút"]
+        B4["Thanh toán đơn hàng trúng đấu giá"]
+        B5["Xác nhận đã nhận hàng"]
+        B6["Đánh giá người bán và Gửi khiếu nại"]
+        B7["Xem danh sách thông báo"]
     end
 
-    subgraph Người bán (Seller)
-        S1[Quản lý món hàng Item & Album ảnh]
-        S2[Tạo phiên đấu giá Listing]
-        S3[Hủy phiên chưa có lượt bid]
-        S4[Xác nhận giao hàng & Nhập mã vận đơn]
-        S5[Đăng lại phiên Relist khi không thành]
-        S6[Gửi Second Chance Offer cho người về nhì]
-        S7[Nhận tiền bán hàng sau khi giải ngân]
+    subgraph Seller["Người bán (Seller)"]
+        S1["Quản lý món hàng Item và Album ảnh"]
+        S2["Tạo phiên đấu giá Listing"]
+        S3["Hủy phiên chưa có lượt bid"]
+        S4["Xác nhận giao hàng và Nhập mã vận đơn"]
+        S5["Đăng lại phiên Relist khi không thành"]
+        S6["Gửi Second Chance Offer cho người về nhì"]
+        S7["Nhận tiền bán hàng sau khi giải ngân"]
     end
 
-    subgraph Quản trị viên (Admin)
-        A1[Quản lý danh mục Categories]
-        A2[Cấu hình hệ thống: Phí sàn, bước giá, hạn nộp]
-        A3[Giải quyết tranh chấp khiếu nại Complaints]
-        A4[Khóa / Mở khóa tài khoản dính gậy bùng hàng]
-        A5[Tra cứu Audit Logs hệ thống]
+    subgraph Admin["Quản trị viên (Admin)"]
+        A1["Quản lý danh mục Categories"]
+        A2["Cấu hình hệ thống: Phí sàn, bước giá, hạn nộp"]
+        A3["Giải quyết tranh chấp khiếu nại Complaints"]
+        A4["Khóa / Mở khóa tài khoản dính gậy bùng hàng"]
+        A5["Tra cứu Audit Logs hệ thống"]
     end
 ```
 
