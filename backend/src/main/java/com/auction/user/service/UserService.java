@@ -95,7 +95,7 @@ public class UserService {
         User user = findById(userId);
         user.setUnpaidStrikesCount(user.getUnpaidStrikesCount() + 1);
         int maxStrikes = (systemConfigFacade != null) ? systemConfigFacade.getMaxUnpaidStrikes() : 3;
-        if (user.getUnpaidStrikesCount() >= maxStrikes) {
+        if (user.getUnpaidStrikesCount() >= maxStrikes && user.getStatus() != UserStatus.BANNED) {
             user.setStatus(UserStatus.RESTRICTED_BIDDING);
         }
         userRepository.save(user);

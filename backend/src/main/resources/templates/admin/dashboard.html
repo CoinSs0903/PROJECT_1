@@ -421,6 +421,10 @@
                                           onsubmit="return confirm('Xác nhận hoàn tất đơn hàng và giải ngân gộp (Tiền hàng + Phí vận chuyển) cho Người bán?');">
                                         <button type="submit" class="btn btn-success btn-sm fw-semibold">Giải Ngân</button>
                                     </form>
+                                    <form th:if="${o.status == 'PAID' and o.buyerBanned}" th:action="@{'/admin/orders/' + ${o.id} + '/refund-banned-buyer'}" method="post" class="d-inline"
+                                          onsubmit="return confirm('Hủy đơn hàng do người mua bị khóa, hoàn 100% tiền cho người mua và mở quyền Relist cho người bán?');">
+                                        <button type="submit" class="btn btn-danger btn-sm fw-semibold">Hủy &amp; Hoàn Tiền</button>
+                                    </form>
                                 </div>
                             </td>
                         </tr>
@@ -460,7 +464,7 @@
                                 <span class="badge" th:classappend="${u.status.name() == 'ACTIVE'} ? 'bg-success' : 'bg-danger'" th:text="${u.status}">ACTIVE</span>
                             </td>
                             <td class="text-end">
-                                <form th:if="${u.status.name() == 'ACTIVE' and u.role.name() != 'ROLE_ADMIN'}" th:action="@{'/admin/users/' + ${u.id} + '/ban'}" method="post" class="d-inline" onsubmit="return confirm('Khóa tài khoản người dùng này?');">
+                                <form th:if="${u.status.name() != 'BANNED' and u.role.name() != 'ROLE_ADMIN'}" th:action="@{'/admin/users/' + ${u.id} + '/ban'}" method="post" class="d-inline" onsubmit="return confirm('Khóa vĩnh viễn tài khoản này? Các phiên đấu giá và đơn hàng chưa giao liên quan sẽ được tự động hủy/hoàn tiền.');">
                                     <button type="submit" class="btn btn-outline-danger btn-sm">Khóa</button>
                                 </form>
                                 <form th:if="${u.status.name() != 'ACTIVE' and u.role.name() != 'ROLE_ADMIN'}" th:action="@{'/admin/users/' + ${u.id} + '/unban'}" method="post" class="d-inline">

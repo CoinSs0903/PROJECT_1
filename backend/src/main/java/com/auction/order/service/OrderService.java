@@ -270,6 +270,14 @@ public class OrderService {
             throw new IllegalStateException("Chỉ có thể giao hàng cho đơn đã thanh toán.");
         }
 
+        if (userRepository != null) {
+            User buyer = userRepository.findById(order.getBuyerId()).orElse(null);
+            if (buyer != null && buyer.getStatus() == com.auction.user.entity.UserStatus.BANNED) {
+                throw new IllegalStateException(
+                        "Người mua đang bị khóa tài khoản. Đơn hàng tạm dừng giao để Admin rà soát trước khi tiếp tục hoặc hoàn tiền.");
+            }
+        }
+
         if (trackingNumber == null || trackingNumber.trim().isBlank()) {
             throw new IllegalArgumentException("Vui lòng nhập mã vận đơn.");
         }
@@ -299,8 +307,8 @@ public class OrderService {
             throw new IllegalArgumentException("Bạn không phải người mua của đơn hàng này.");
         }
 
-        if (order.getStatus() != OrderStatus.SHIPPED) {
-            throw new IllegalStateException("Chỉ có thể xác nhận nhận hàng khi đơn hàng đã được giao (SHIPPED).");
+        if (order.getStatus() != OrderStatus.SHIPPED && order.getStatus() != OrderStatus.DELIVERED) {
+            throw new IllegalStateException("Chỉ có thể xác nhận nhận hàng khi đơn hàng đã được giao (SHIPPED/DELIVERED).");
         }
 
         order.setStatus(OrderStatus.COMPLETED);
@@ -457,7 +465,8 @@ public class OrderService {
         boolean validStatus = (status == AuctionStatus.ENDED_UNSOLD || status == AuctionStatus.CANCELED);
         if (!validStatus && status == AuctionStatus.ENDED_SOLD) {
             validStatus = orderRepository.findByAuctionId(oldAuction.getId())
-                    .map(o -> o.getStatus() == OrderStatus.CANCELLED_UNPAID)
+                    .map(o -> o.getStatus() == OrderStatus.CANCELLED_UNPAID
+                            || o.getStatus() == OrderStatus.REFUNDED)
                     .orElse(false);
         }
         if (!validStatus) {

@@ -59,6 +59,7 @@ echo -----------------------------------------------------------------------
 echo.
 
 cd /d "%~dp0backend"
+set "AUCTION_TIME_STATE_FILE=%CONTAINER_DIR%backups\time_state.txt"
 call .\mvnw.cmd test -DforkCount=0 -Dtest=TestServerRunner
 
 if exist "%BOOT_LOCK%" rmdir /s /q "%BOOT_LOCK%" > nul 2>&1

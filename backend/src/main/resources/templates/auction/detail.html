@@ -395,9 +395,7 @@
     });
     </script>
 
-    <!-- WebSocket STOMP for Realtime Bidding -->
-    <script src="https://cdn.jsdelivr.net/npm/sockjs-client@1/dist/sockjs.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/stompjs@2.3.3/lib/stomp.min.js"></script>
+    <!-- WebSocket STOMP for Realtime Bidding (thư viện SockJS/Stomp được nạp ở layout/main.html) -->
     <script th:inline="javascript">
     document.addEventListener("DOMContentLoaded", function() {
         const auctionId = /*[[${auction.id}]]*/ 0;

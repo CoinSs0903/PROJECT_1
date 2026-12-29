@@ -72,6 +72,7 @@ public class AdminController {
     private final ComplaintService complaintService;
     private final SystemConfigService systemConfigService;
     private final com.auction.order.service.OrderService orderService;
+    private final com.auction.user.service.AccountBanService accountBanService;
 
     @Autowired(required = false)
     private WalletFacade walletFacade;
@@ -125,7 +126,8 @@ public class AdminController {
             NotificationFacade notificationFacade,
             ComplaintService complaintService,
             SystemConfigService systemConfigService,
-            com.auction.order.service.OrderService orderService) {
+            com.auction.order.service.OrderService orderService,
+            com.auction.user.service.AccountBanService accountBanService) {
         this.userRepository = userRepository;
         this.auctionRepository = auctionRepository;
         this.itemRepository = itemRepository;
@@ -139,6 +141,7 @@ public class AdminController {
         this.complaintService = complaintService;
         this.systemConfigService = systemConfigService;
         this.orderService = orderService;
+        this.accountBanService = accountBanService;
     }
 
     public static class AdminAuctionRow {
@@ -225,6 +228,7 @@ public class AdminController {
         private String itemTitle;
         private String itemImageUrl;
         private String buyerUsername;
+        private boolean buyerBanned;
         private String sellerUsername;
         private String purchaseType;
         private long finalPrice;
@@ -241,6 +245,7 @@ public class AdminController {
         public String getItemTitle() { return itemTitle; }
         public String getItemImageUrl() { return itemImageUrl; }
         public String getBuyerUsername() { return buyerUsername; }
+        public boolean isBuyerBanned() { return buyerBanned; }
         public String getSellerUsername() { return sellerUsername; }
         public String getPurchaseType() { return purchaseType; }
         public long getFinalPrice() { return finalPrice; }
@@ -362,6 +367,7 @@ public class AdminController {
             orow.itemTitle = item != null ? item.getTitle() : ("Phiên #" + o.getAuctionId());
             orow.itemImageUrl = item != null ? ItemResponseDto.resolvePrimaryImage(item.getMainImageUrl(), extras) : null;
             orow.buyerUsername = userMap.getOrDefault(o.getBuyerId(), "user#" + o.getBuyerId());
+            orow.buyerBanned = buyerObj != null && buyerObj.getStatus() == UserStatus.BANNED;
             orow.sellerUsername = userMap.getOrDefault(o.getSellerId(), "user#" + o.getSellerId());
             orow.purchaseType = o.getPurchaseType() != null ? o.getPurchaseType().name() : "";
             orow.finalPrice = o.getFinalPrice();
@@ -955,13 +961,14 @@ public class AdminController {
     public String banUser(@PathVariable("id") Long userId,
                           @AuthenticationPrincipal CustomUserDetails adminDetails,
                           RedirectAttributes redirectAttributes) {
-        userRepository.findById(userId).ifPresent(u -> {
-            u.setStatus(UserStatus.BANNED);
-            userRepository.save(u);
+        try {
             Long adminId = adminDetails != null ? adminDetails.getId() : 0L;
-            auditLogFacade.log("USER_BANNED", adminId, "User", userId, "Admin khóa tài khoản " + u.getUsername());
-        });
-        redirectAttributes.addFlashAttribute("successMessage", "Đã khóa tài khoản #" + userId);
+            accountBanService.banUser(userId, adminId);
+            redirectAttributes.addFlashAttribute("successMessage",
+                    "Đã khóa vĩnh viễn tài khoản #" + userId + " và dọn dẹp các phiên đấu giá / đơn hàng liên quan.");
+        } catch (Exception e) {
+            redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
+        }
         return "redirect:/admin#users";
     }
 
@@ -995,6 +1002,21 @@ public class AdminController {
             redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
         }
         return redirectToOrder ? ("redirect:/orders/" + orderId) : "redirect:/admin#orders";
+    }
+
+    @PostMapping("/orders/{id}/refund-banned-buyer")
+    public String refundBannedBuyerOrder(@PathVariable("id") Long orderId,
+                                         @AuthenticationPrincipal CustomUserDetails adminDetails,
+                                         RedirectAttributes redirectAttributes) {
+        try {
+            Long adminId = adminDetails != null ? adminDetails.getId() : 0L;
+            accountBanService.adminRefundOrderForBannedBuyer(orderId, adminId);
+            redirectAttributes.addFlashAttribute("successMessage",
+                    "Đã hủy đơn #" + orderId + ", hoàn 100% tiền cho người mua và mở quyền Relist cho người bán!");
+        } catch (Exception e) {
+            redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
+        }
+        return "redirect:/admin#orders";
     }
 
     @PostMapping("/orders/{id}/payout")

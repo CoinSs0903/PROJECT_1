@@ -146,9 +146,12 @@ public class ProxyBiddingService {
             newProxy.setMaxAmount(maxAmount);
             proxyBidRepository.save(newProxy);
 
-            long newPrice = maxAmount;
+            long newPrice = auction.getStartingPrice();
             if (auction.getReservePrice() != null && maxAmount >= auction.getReservePrice()) {
                 auction.setReserveMet(true);
+                if (newPrice < auction.getReservePrice()) {
+                    newPrice = auction.getReservePrice();
+                }
             }
 
             auction.setCurrentPrice(newPrice);
@@ -192,18 +195,18 @@ public class ProxyBiddingService {
 
             if (auction.getReservePrice() != null && !auction.isReserveMet() && maxAmount >= auction.getReservePrice()) {
                 auction.setReserveMet(true);
+                if (auction.getCurrentPrice() < auction.getReservePrice()) {
+                    auction.setCurrentPrice(auction.getReservePrice());
+                    auction.setStepPrice(MoneyUtil.calculateBidIncrement(auction.getCurrentPrice()));
+                    Bid autoBid = new Bid();
+                    autoBid.setAuctionId(auctionId);
+                    autoBid.setBidderId(bidderId);
+                    autoBid.setBidAmount(auction.getCurrentPrice());
+                    autoBid.setAutoBid(true);
+                    bidRepository.save(autoBid);
+                    auctionRepository.save(auction);
+                }
             }
-            auction.setCurrentPrice(maxAmount);
-            auction.setStepPrice(MoneyUtil.calculateBidIncrement(maxAmount));
-            auction.setBidCount(auction.getBidCount() + 1);
-            auctionRepository.save(auction);
-
-            Bid updateBid = new Bid();
-            updateBid.setAuctionId(auctionId);
-            updateBid.setBidderId(bidderId);
-            updateBid.setBidAmount(maxAmount);
-            updateBid.setAutoBid(false);
-            bidRepository.save(updateBid);
 
             auditLogFacade.log("BID_UPDATED", bidderId, "Auction", auctionId,
                     "Nâng mức giá tối đa lên " + maxAmount);
@@ -225,9 +228,12 @@ public class ProxyBiddingService {
             // New bidder beats the existing leader: đóng băng tiền người mới, hoàn tiền người cũ
             freezeBidder(bidderId, maxAmount, auctionId);
             unfreezeBidder(leaderId, maxL, auctionId);
-            long newPrice = maxAmount;
+            long newPrice = Math.min(maxAmount, maxL + MoneyUtil.calculateBidIncrement(maxL));
             if (auction.getReservePrice() != null && maxAmount >= auction.getReservePrice()) {
                 auction.setReserveMet(true);
+                if (newPrice < auction.getReservePrice()) {
+                    newPrice = Math.min(maxAmount, auction.getReservePrice());
+                }
             }
 
             ProxyBid newProxy = bidderProxyOpt.orElseGet(ProxyBid::new);
@@ -270,9 +276,12 @@ public class ProxyBiddingService {
             // Vẫn kiểm tra đủ số dư của người đặt mới rồi hoàn lại ngay vì họ bị vượt tức thì
             freezeBidder(bidderId, maxAmount, auctionId);
             unfreezeBidder(bidderId, maxAmount, auctionId);
-            long newPrice = maxL;
+            long newPrice = Math.min(maxL, maxAmount + MoneyUtil.calculateBidIncrement(maxAmount));
             if (auction.getReservePrice() != null && maxL >= auction.getReservePrice()) {
                 auction.setReserveMet(true);
+                if (newPrice < auction.getReservePrice()) {
+                    newPrice = Math.min(maxL, auction.getReservePrice());
+                }
             }
 
             ProxyBid newProxy = bidderProxyOpt.orElseGet(ProxyBid::new);

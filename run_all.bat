@@ -61,6 +61,7 @@ echo.
 start "" /b powershell -NoProfile -ExecutionPolicy Bypass -File "%TOOLS_DIR%\wait-and-open.ps1" -Url "http://localhost:8080" -LockDir "%BOOT_LOCK%" > nul 2>&1
 
 cd /d "%~dp0backend"
+set "AUCTION_TIME_STATE_FILE=%CONTAINER_DIR%backups\time_state.txt"
 call .\mvnw.cmd test -DforkCount=0 -Dtest=TestServerRunner
 
 if exist "%BOOT_LOCK%" rmdir /s /q "%BOOT_LOCK%" > nul 2>&1

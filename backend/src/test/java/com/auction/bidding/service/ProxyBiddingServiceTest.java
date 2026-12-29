@@ -173,6 +173,31 @@ class ProxyBiddingServiceTest {
         assertTrue(result.isLeading());
         ProxyBid proxyBid = proxyBidRepository.findByAuctionIdAndBidderId(auction.getId(), bidder1.getId()).orElseThrow();
         assertEquals(1_800_000L, proxyBid.getMaxAmount());
+
+        // Giá trần là bí mật: nâng trần không được tự đẩy giá hiện tại lên bằng mức trần mới
+        assertEquals(1_000_000L, result.getCurrentPrice());
+        Auction updated = auctionRepository.findById(auction.getId()).orElseThrow();
+        assertEquals(1_000_000L, updated.getCurrentPrice());
+        assertEquals(1, updated.getBidCount());
+        assertEquals(1, bidRepository.countByAuctionId(auction.getId()));
+    }
+
+    @Test
+    @DisplayName("Người sau vượt trần người trước: giá hiện tại chỉ nhảy lên trần cũ + bước giá, không lộ trần mới")
+    void testNewBidderOutbids_CurrentPriceDoesNotJumpToNewMax() {
+        auction.setReservePrice(null);
+        auctionRepository.save(auction);
+
+        proxyBiddingService.processBid(auction.getId(), bidder1.getId(), 1_500_000L);
+        BidResultDto result = proxyBiddingService.processBid(auction.getId(), bidder2.getId(), 5_000_000L);
+
+        assertTrue(result.isSuccess());
+        assertTrue(result.isLeading());
+        // 1.500.000 + bước giá 100.000 = 1.600.000, không phải 5.000.000 (trần bí mật của bidder2)
+        assertEquals(1_600_000L, result.getCurrentPrice());
+        Auction updated = auctionRepository.findById(auction.getId()).orElseThrow();
+        assertEquals(1_600_000L, updated.getCurrentPrice());
+        assertEquals(bidder2.getId(), updated.getHighestBidderId());
     }
 
     @Test
@@ -319,6 +344,9 @@ class ProxyBiddingServiceTest {
         @Override public List<ProxyBid> findByAuctionIdOrderByMaxAmountDesc(Long auctionId) {
             return store.values().stream().filter(p -> p.getAuctionId().equals(auctionId))
                     .sorted((a, b) -> Long.compare(b.getMaxAmount(), a.getMaxAmount())).toList();
+        }
+        @Override public List<ProxyBid> findByBidderId(Long bidderId) {
+            return store.values().stream().filter(p -> p.getBidderId().equals(bidderId)).toList();
         }
         @Override public <S extends ProxyBid> S save(S entity) {
             if (entity.getId() == null) entity.setId(seq.incrementAndGet());

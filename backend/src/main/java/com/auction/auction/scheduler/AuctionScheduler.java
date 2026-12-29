@@ -17,6 +17,7 @@ import com.auction.bidding.entity.ProxyBid;
 import com.auction.bidding.repository.ProxyBidRepository;
 import com.auction.common.config.CacheInvalidator;
 import com.auction.wallet.facade.WalletFacade;
+import com.auction.system.time.ServerTimeCompensationService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -57,6 +58,14 @@ public class AuctionScheduler {
 
     @Autowired(required = false)
     private CacheInvalidator cacheInvalidator;
+
+    /** Chặn scheduler quét/đóng phiên trước khi bước cộng bù thời gian downtime hoàn tất. */
+    @Autowired(required = false)
+    private ServerTimeCompensationService timeCompensationService;
+
+    private boolean startupTimeReady() {
+        return timeCompensationService == null || timeCompensationService.isStartupCompensationCompleted();
+    }
 
     private void releaseFrozenExcess(Long buyerId, Long auctionId, long frozenAmount, long keepAmount) {
         long excess = frozenAmount - keepAmount;
@@ -110,6 +119,7 @@ public class AuctionScheduler {
 
     @Scheduled(fixedDelay = 5000)
     public void processExpiredAuctions() {
+        if (!startupTimeReady()) return;
         LocalDateTime now = LocalDateTime.now();
         List<Auction> expired = auctionRepository.findExpiredActiveAuctions(now);
         for (Auction a : expired) {
@@ -123,6 +133,7 @@ public class AuctionScheduler {
 
     @Scheduled(fixedDelay = 10000)
     public void processExpiredOrders() {
+        if (!startupTimeReady()) return;
         if (orderRepository == null) return;
         LocalDateTime now = LocalDateTime.now();
         List<Order> expiredOrders = orderRepository.findByStatusAndPaymentDeadlineBefore(OrderStatus.AWAITING_PAYMENT, now);
@@ -138,13 +149,16 @@ public class AuctionScheduler {
 
     @Scheduled(fixedDelay = 60000)
     public void processAutoConfirmOrders() {
+        if (!startupTimeReady()) return;
         if (orderRepository == null) return;
         LocalDateTime cutoff = LocalDateTime.now().minusDays(7);
-        List<Order> shippedOrders = orderRepository.findByStatusAndShippedAtBefore(OrderStatus.SHIPPED, cutoff);
+        List<Order> shippedOrders = new java.util.ArrayList<>(
+                orderRepository.findByStatusAndShippedAtBefore(OrderStatus.SHIPPED, cutoff));
+        shippedOrders.addAll(orderRepository.findByStatusAndShippedAtBefore(OrderStatus.DELIVERED, cutoff));
         for (Order o : shippedOrders) {
             try {
                 orderService.confirmReceived(o.getId(), o.getBuyerId());
-                log.info("Đơn hàng #{} đã quá 7 ngày ở trạng thái SHIPPED. Tự động xác nhận nhận hàng và giải ngân.", o.getId());
+                log.info("Đơn hàng #{} đã quá 7 ngày ở trạng thái {}. Tự động xác nhận nhận hàng và giải ngân.", o.getId(), o.getStatus());
             } catch (Exception e) {
                 log.error("Lỗi khi tự động xác nhận nhận hàng cho đơn #{}: {}", o.getId(), e.getMessage());
             }
@@ -153,6 +167,7 @@ public class AuctionScheduler {
 
     @Scheduled(fixedDelay = 10000)
     public void processScheduledAuctions() {
+        if (!startupTimeReady()) return;
         LocalDateTime now = LocalDateTime.now();
         List<Auction> dueScheduled = auctionRepository.findDueScheduledAuctions(now);
         for (Auction a : dueScheduled) {

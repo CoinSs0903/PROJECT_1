@@ -22,9 +22,13 @@ public class AuthController {
     @GetMapping("/login")
     public String showLoginForm(@RequestParam(value = "error", required = false) String error,
                                 @RequestParam(value = "logout", required = false) String logout,
+                                @RequestParam(value = "banned", required = false) String banned,
                                 Model model) {
         if (error != null) {
             model.addAttribute("errorMessage", "Tên đăng nhập hoặc mật khẩu không chính xác.");
+        }
+        if (banned != null) {
+            model.addAttribute("errorMessage", "Tài khoản của bạn đã bị khóa vĩnh viễn và đã được đăng xuất khỏi hệ thống.");
         }
         if (logout != null) {
             model.addAttribute("successMessage", "Bạn đã đăng xuất thành công.");

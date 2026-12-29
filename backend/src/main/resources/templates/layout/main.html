@@ -1,5 +1,7 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org" th:fragment="layout(title, content)">
+<html xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
+      th:fragment="layout(title, content)">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -449,6 +451,9 @@
     <!-- Topbar Fragment -->
     <div th:replace="~{layout/navbar :: navbar}"></div>
 
+    <!-- ID người dùng hiện tại để nhận tín hiệu tự động refresh qua WebSocket -->
+    <span id="liveRefreshUserId" class="d-none" sec:authorize="isAuthenticated()" sec:authentication="principal.id"></span>
+
     <!-- Sakai Shell -->
     <div class="sakai-shell">
         <!-- Left Sidebar Fragment -->
@@ -536,6 +541,89 @@
                         }
                     })
                     .catch(() => {});
+            }
+        });
+    </script>
+
+    <!-- WebSocket STOMP: tự động F5 khi phiên đấu giá / đơn hàng / tài khoản có thay đổi realtime -->
+    <script src="https://cdn.jsdelivr.net/npm/sockjs-client@1/dist/sockjs.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/stompjs@2.3.3/lib/stomp.min.js"></script>
+    <script th:inline="javascript">
+        document.addEventListener('DOMContentLoaded', function () {
+            if (typeof SockJS === 'undefined' || typeof Stomp === 'undefined') {
+                return;
+            }
+
+            let reloadScheduled = false;
+            function scheduleReload(reason) {
+                if (reloadScheduled) return;
+                reloadScheduled = true;
+                console.log('[LiveRefresh] ' + reason + ' -> reload');
+                setTimeout(function () {
+                    window.location.reload();
+                }, 350);
+            }
+
+            try {
+                const basePath = /*[[@{/}]]*/ '/';
+                const fullPath = window.location.pathname || '/';
+                let relPath = fullPath;
+                if (basePath !== '/' && fullPath.startsWith(basePath)) {
+                    relPath = '/' + fullPath.substring(basePath.length);
+                }
+                if (relPath.length > 1 && relPath.endsWith('/')) {
+                    relPath = relPath.slice(0, -1);
+                }
+
+                const userIdEl = document.getElementById('liveRefreshUserId');
+                const currentUserId = userIdEl ? (userIdEl.innerText || userIdEl.textContent || '').trim() : '';
+                const auctionMatch = relPath.match(/^\/auctions\/(\d+)(?:\/|$)/);
+                const orderMatch = relPath.match(/^\/orders\/(\d+)(?:\/|$)/);
+
+                const socket = new SockJS('/ws-auction');
+                const stompClient = Stomp.over(socket);
+                stompClient.debug = null;
+
+                stompClient.connect({}, function () {
+                    if (currentUserId) {
+                        stompClient.subscribe('/topic/users/' + currentUserId + '/refresh', function (message) {
+                            try {
+                                const data = message && message.body ? JSON.parse(message.body) : null;
+                                const bannedIds = data && Array.isArray(data.bannedUserIds)
+                                    ? data.bannedUserIds.map(String)
+                                    : [];
+                                if (bannedIds.indexOf(String(currentUserId)) !== -1) {
+                                    window.location.href = basePath + 'login?banned=true';
+                                    return;
+                                }
+                            } catch (ignored) {
+                            }
+                            scheduleReload('user ' + currentUserId);
+                        });
+                    }
+                    if (auctionMatch) {
+                        stompClient.subscribe('/topic/auctions/' + auctionMatch[1] + '/refresh', function () {
+                            scheduleReload('auction ' + auctionMatch[1]);
+                        });
+                    }
+                    if (orderMatch) {
+                        stompClient.subscribe('/topic/orders/' + orderMatch[1] + '/refresh', function () {
+                            scheduleReload('order ' + orderMatch[1]);
+                        });
+                    }
+                    if (relPath === '/' || relPath === '/auctions' || relPath.startsWith('/items')) {
+                        stompClient.subscribe('/topic/auctions/refresh', function () {
+                            scheduleReload('auction-list');
+                        });
+                    }
+                    if (relPath === '/admin' || relPath.startsWith('/admin/')) {
+                        stompClient.subscribe('/topic/admin/refresh', function () {
+                            scheduleReload('admin');
+                        });
+                    }
+                });
+            } catch (e) {
+                console.warn('Không thể kết nối kênh tự động refresh:', e);
             }
         });
     </script>
