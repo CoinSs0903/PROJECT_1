@@ -41,6 +41,8 @@ public class AuctionDetailDto {
     private Long userMaxProxyBid;
     private boolean canRetractBid;
     private Long linkedOrderId;
+    /** Thời gian hiện tại của server (epoch millis) để client đồng bộ đồng hồ đếm ngược. */
+    private long serverTime;
     private List<BidHistoryDto> bidHistory = new ArrayList<>();
 
     public AuctionDetailDto() {}
@@ -286,6 +288,14 @@ public class AuctionDetailDto {
 
     public void setLinkedOrderId(Long linkedOrderId) {
         this.linkedOrderId = linkedOrderId;
+    }
+
+    public long getServerTime() {
+        return serverTime;
+    }
+
+    public void setServerTime(long serverTime) {
+        this.serverTime = serverTime;
     }
 }
 

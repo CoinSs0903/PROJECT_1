@@ -365,7 +365,9 @@
 
         let reloaded = false;
         function updateTimer() {
-            const now = new Date().getTime();
+            const now = (typeof window.getServerNow === "function")
+                ? window.getServerNow()
+                : Date.now();
             const distance = endTime - now;
 
             if (distance <= 0) {

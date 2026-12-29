@@ -43,7 +43,8 @@ public class ComplaintService {
 
     @Transactional
     public Review addReview(Long orderId, Long reviewerId, int rating, String comment) {
-        Order order = orderRepository.findById(orderId)
+        // Khóa đơn hàng để hai request đánh giá đồng thời không cùng vượt qua bước kiểm tra trùng.
+        Order order = orderRepository.findByIdForUpdate(orderId)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy đơn hàng: " + orderId));
 
         if (order.getStatus() != OrderStatus.COMPLETED) {
@@ -84,7 +85,8 @@ public class ComplaintService {
 
     @Transactional
     public Complaint fileComplaint(Long orderId, Long complainantId, String complaintType, String reason, String evidenceUrl) {
-        Order order = orderRepository.findById(orderId)
+        // Khóa đơn hàng khi tạo khiếu nại để không race với xác nhận nhận hàng / giao hàng / hoàn tiền.
+        Order order = orderRepository.findByIdForUpdate(orderId)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy đơn hàng: " + orderId));
 
         if (!order.getBuyerId().equals(complainantId) && !order.getSellerId().equals(complainantId)) {
@@ -100,7 +102,9 @@ public class ComplaintService {
         complaint.setStatus("PENDING");
         Complaint saved = complaintRepository.save(complaint);
 
-        if (order.getStatus() == OrderStatus.SHIPPED || order.getStatus() == OrderStatus.PAID) {
+        if (order.getStatus() == OrderStatus.SHIPPED
+                || order.getStatus() == OrderStatus.DELIVERED
+                || order.getStatus() == OrderStatus.PAID) {
             order.setStatus(OrderStatus.DISPUTED);
             order.setDisputeDeadline(LocalDateTime.now().plusHours(48));
             orderRepository.save(order);
@@ -120,19 +124,21 @@ public class ComplaintService {
 
     @Transactional
     public Complaint resolveComplaint(Long complaintId, Long adminId, String resolutionNote, boolean refundBuyer) {
-        Complaint complaint = complaintRepository.findById(complaintId)
+        // Khóa khiếu nại rồi khóa đơn hàng: hai Admin bấm xử lý cùng lúc chỉ một người thành công.
+        Complaint complaint = complaintRepository.findByIdForUpdate(complaintId)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy khiếu nại: " + complaintId));
 
         if ("RESOLVED".equalsIgnoreCase(complaint.getStatus())) {
             throw new IllegalStateException("Khiếu nại #" + complaintId + " đã được xử lý trước đó.");
         }
 
-        Order order = orderRepository.findById(complaint.getOrderId()).orElse(null);
+        Order order = orderRepository.findByIdForUpdate(complaint.getOrderId()).orElse(null);
         if (refundBuyer) {
             if (order == null || (order.getStatus() != OrderStatus.PAID
                     && order.getStatus() != OrderStatus.SHIPPED
+                    && order.getStatus() != OrderStatus.DELIVERED
                     && order.getStatus() != OrderStatus.DISPUTED)) {
-                throw new IllegalStateException("Chỉ có thể hoàn tiền tự động khi đơn hàng đã thanh toán và tiền còn trong quỹ bảo chứng (PAID/SHIPPED/DISPUTED).");
+                throw new IllegalStateException("Chỉ có thể hoàn tiền tự động khi đơn hàng đã thanh toán và tiền còn trong quỹ bảo chứng (PAID/SHIPPED/DELIVERED/DISPUTED).");
             }
         }
 

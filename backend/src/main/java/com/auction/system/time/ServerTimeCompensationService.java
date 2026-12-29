@@ -36,7 +36,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *   <li>Phiên DRAFT / PENDING_APPROVAL / SCHEDULED: {@code start_time} và {@code end_time}.</li>
  *   <li>Phiên ACTIVE: {@code end_time} (giữ nguyên {@code start_time} là mốc đã mở thực tế).</li>
  *   <li>Đơn AWAITING_PAYMENT: {@code payment_deadline}.</li>
- *   <li>Đơn SHIPPED: {@code shipped_at} (để mốc tự động xác nhận sau 7 ngày được cộng bù).</li>
+ *   <li>Đơn SHIPPED / DELIVERED: {@code shipped_at} (để mốc tự động xác nhận sau 7 ngày được cộng bù).</li>
  *   <li>Đơn DISPUTED: {@code dispute_deadline}.</li>
  * </ul>
  * Các phiên/đơn đã kết thúc (terminal) và các mốc lịch sử (created_at, bid_time,
@@ -198,7 +198,7 @@ public class ServerTimeCompensationService {
                         changed = true;
                     }
                 }
-                case SHIPPED -> {
+                case SHIPPED, DELIVERED -> {
                     if (order.getShippedAt() != null) {
                         order.setShippedAt(order.getShippedAt().plus(downtime));
                         changed = true;
@@ -211,7 +211,7 @@ public class ServerTimeCompensationService {
                     }
                 }
                 default -> {
-                    // PAID / DELIVERED / COMPLETED / REFUNDED / CANCELLED_UNPAID: không còn thời hạn chờ xử lý.
+                    // PAID / COMPLETED / REFUNDED / CANCELLED_UNPAID: không còn thời hạn chờ xử lý.
                 }
             }
             if (changed) {

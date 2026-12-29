@@ -157,6 +157,7 @@ class CatalogServiceTest {
             return entity;
         }
         @Override public Optional<Item> findById(Long aLong) { return Optional.ofNullable(db.get(aLong)); }
+        @Override public Optional<Item> findByIdForUpdate(Long aLong) { return findById(aLong); }
         @Override public boolean existsById(Long aLong) { return db.containsKey(aLong); }
         @Override public List<Item> findAll() { return new ArrayList<>(db.values()); }
         @Override public List<Item> findAllById(Iterable<Long> longs) { return null; }

@@ -112,7 +112,23 @@ public class OrderController {
         }
         try {
             orderService.shipOrder(id, userDetails.getId(), trackingNumber);
-            redirectAttributes.addFlashAttribute("successMessage", "Cập nhật mã vận đơn thành công!");
+            redirectAttributes.addFlashAttribute("successMessage", "Đã xác nhận gửi hàng đi thành công!");
+        } catch (Exception e) {
+            redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
+        }
+        return "redirect:/orders/" + id;
+    }
+
+    @PostMapping("/orders/{id}/deliver")
+    public String markDelivered(@PathVariable("id") Long id,
+                                @AuthenticationPrincipal CustomUserDetails userDetails,
+                                RedirectAttributes redirectAttributes) {
+        if (userDetails == null) {
+            return "redirect:/login";
+        }
+        try {
+            orderService.markOrderDelivered(id, userDetails.getId());
+            redirectAttributes.addFlashAttribute("successMessage", "Đã cập nhật trạng thái: đơn hàng đang trên đường giao!");
         } catch (Exception e) {
             redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
         }

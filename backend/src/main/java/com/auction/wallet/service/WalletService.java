@@ -80,12 +80,13 @@ public class WalletService implements WalletFacade {
         if (amount <= 0) {
             throw new AppException(ErrorCode.INVALID_TRANSACTION_AMOUNT, "Số tiền đóng băng phải lớn hơn 0");
         }
-        if (transactionRepository.existsByIdempotencyKey(idempotencyKey)) {
-            return;
-        }
         getOrCreateUserWallet(userId);
         Wallet wallet = walletRepository.findByUserIdForUpdate(userId)
                 .orElseThrow(() -> new AppException(ErrorCode.WALLET_NOT_FOUND));
+        // Kiểm tra idempotency SAU khi đã khóa dòng ví để hai request trùng key không cùng vượt qua.
+        if (transactionRepository.existsByIdempotencyKey(idempotencyKey)) {
+            return;
+        }
         if (wallet.getAvailableBalance() < amount) {
             throw new AppException(ErrorCode.INSUFFICIENT_BALANCE,
                     "Số dư khả dụng không đủ để đóng băng tiền. Cần " + amount + " VNĐ (khả dụng: " + wallet.getAvailableBalance() + " VNĐ).");
@@ -113,12 +114,12 @@ public class WalletService implements WalletFacade {
         if (amount <= 0) {
             return;
         }
-        if (transactionRepository.existsByIdempotencyKey(idempotencyKey)) {
-            return;
-        }
         Wallet wallet = walletRepository.findByUserIdForUpdate(userId)
                 .orElse(null);
         if (wallet == null) {
+            return;
+        }
+        if (transactionRepository.existsByIdempotencyKey(idempotencyKey)) {
             return;
         }
         long release = Math.min(amount, wallet.getFrozenBalance());
@@ -148,13 +149,13 @@ public class WalletService implements WalletFacade {
         if (amount <= 0) {
             throw new AppException(ErrorCode.INVALID_TRANSACTION_AMOUNT, "Số tiền nạp phải lớn hơn 0");
         }
-        if (transactionRepository.existsByIdempotencyKey(idempotencyKey)) {
-            return;
-        }
-
         getOrCreateUserWallet(userId);
         Wallet wallet = walletRepository.findByUserIdForUpdate(userId)
                 .orElseThrow(() -> new AppException(ErrorCode.WALLET_NOT_FOUND));
+
+        if (transactionRepository.existsByIdempotencyKey(idempotencyKey)) {
+            return;
+        }
 
         long before = wallet.getAvailableBalance();
         long after = before + amount;
@@ -178,12 +179,12 @@ public class WalletService implements WalletFacade {
         if (amount <= 0) {
             throw new AppException(ErrorCode.INVALID_TRANSACTION_AMOUNT, "Số tiền rút phải lớn hơn 0");
         }
+        Wallet wallet = walletRepository.findByUserIdForUpdate(userId)
+                .orElseThrow(() -> new AppException(ErrorCode.WALLET_NOT_FOUND));
+
         if (transactionRepository.existsByIdempotencyKey(idempotencyKey)) {
             return;
         }
-
-        Wallet wallet = walletRepository.findByUserIdForUpdate(userId)
-                .orElseThrow(() -> new AppException(ErrorCode.WALLET_NOT_FOUND));
 
         if (wallet.getAvailableBalance() < amount) {
             throw new AppException(ErrorCode.INSUFFICIENT_BALANCE);
@@ -208,12 +209,12 @@ public class WalletService implements WalletFacade {
     @Override
     @Transactional
     public void payOrder(Long buyerId, Long orderId, long amount, String idempotencyKey) {
+        Wallet wallet = walletRepository.findByUserIdForUpdate(buyerId)
+                .orElseThrow(() -> new AppException(ErrorCode.WALLET_NOT_FOUND));
+
         if (transactionRepository.existsByIdempotencyKey(idempotencyKey)) {
             return;
         }
-
-        Wallet wallet = walletRepository.findByUserIdForUpdate(buyerId)
-                .orElseThrow(() -> new AppException(ErrorCode.WALLET_NOT_FOUND));
 
         if (wallet.getAvailableBalance() < amount) {
             throw new AppException(ErrorCode.INSUFFICIENT_BALANCE);
@@ -246,19 +247,19 @@ public class WalletService implements WalletFacade {
     @Override
     @Transactional
     public void payoutSeller(Long sellerId, Long orderId, long finalPrice, long shippingFee, double feePercent, String idempotencyKey) {
-        if (transactionRepository.existsByIdempotencyKey(idempotencyKey + "_payout")) {
-            return;
-        }
-
         double normalizedPercent = (feePercent <= 1.0) ? (feePercent * 100.0) : feePercent;
         long feeAmount = Math.round(finalPrice * (normalizedPercent / 100.0));
         long cleanShipping = Math.max(0L, shippingFee);
         long sellerAmount = (finalPrice - feeAmount) + cleanShipping;
 
         // 1. Cộng phí sàn vào SYSTEM_REVENUE
+        // Khóa ví hệ thống trước rồi mới kiểm tra idempotency để tuần tự hóa các lần giải ngân trùng key.
         getOrCreateSystemRevenueWallet();
         Wallet sysWallet = walletRepository.findByWalletTypeForUpdate(WalletType.SYSTEM_REVENUE)
                 .orElseThrow(() -> new AppException(ErrorCode.WALLET_NOT_FOUND));
+        if (transactionRepository.existsByIdempotencyKey(idempotencyKey + "_payout")) {
+            return;
+        }
         long sysBefore = sysWallet.getAvailableBalance();
         long sysAfter = sysBefore + feeAmount;
         sysWallet.setAvailableBalance(sysAfter);
@@ -301,13 +302,13 @@ public class WalletService implements WalletFacade {
     @Override
     @Transactional
     public void refundOrder(Long buyerId, Long orderId, long amount, String idempotencyKey) {
-        if (transactionRepository.existsByIdempotencyKey(idempotencyKey)) {
-            return;
-        }
-
         getOrCreateUserWallet(buyerId);
         Wallet wallet = walletRepository.findByUserIdForUpdate(buyerId)
                 .orElseThrow(() -> new AppException(ErrorCode.WALLET_NOT_FOUND));
+
+        if (transactionRepository.existsByIdempotencyKey(idempotencyKey)) {
+            return;
+        }
 
         long before = wallet.getAvailableBalance();
         long after = before + amount;

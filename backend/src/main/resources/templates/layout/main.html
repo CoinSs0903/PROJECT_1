@@ -446,6 +446,19 @@
             }
         }
     </style>
+    <script th:inline="javascript">
+        // Đồng bộ giờ client với server: offset chỉ tính một lần khi tải trang.
+        window.__serverTimeOffsetMs = (function () {
+            const serverTime = /*[[${serverTime}]]*/ null;
+            if (serverTime !== null && serverTime !== undefined && !isNaN(Number(serverTime))) {
+                return Number(serverTime) - Date.now();
+            }
+            return 0;
+        })();
+        window.getServerNow = function () {
+            return Date.now() + window.__serverTimeOffsetMs;
+        };
+    </script>
 </head>
 <body>
     <!-- Topbar Fragment -->

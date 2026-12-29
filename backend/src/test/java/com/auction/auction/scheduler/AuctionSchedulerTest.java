@@ -239,6 +239,7 @@ class AuctionSchedulerTest {
         @Override public List<Item> findByCategoryIdOrderByCreatedAtDesc(Long categoryId) { return Collections.emptyList(); }
         @Override public <S extends Item> S save(S entity) { store.put(entity.getId(), entity); return entity; }
         @Override public Optional<Item> findById(Long id) { return Optional.ofNullable(store.get(id)); }
+        @Override public Optional<Item> findByIdForUpdate(Long id) { return findById(id); }
         @Override public boolean existsById(Long id) { return store.containsKey(id); }
         @Override public long count() { return store.size(); }
         @Override public void deleteById(Long id) { store.remove(id); }

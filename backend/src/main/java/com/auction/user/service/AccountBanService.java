@@ -122,10 +122,60 @@ public class AccountBanService {
         }
     }
 
+    /**
+     * Admin đổi trạng thái tài khoản giữa 3 trạng thái: ACTIVE, RESTRICTED_BIDDING, BANNED.
+     * - Chuyển sang BANNED: chạy đầy đủ quy trình dọn dẹp như banUser.
+     * - Chuyển sang ACTIVE / RESTRICTED_BIDDING: chỉ đổi trạng thái, ghi audit và phát tín hiệu
+     *   để màn hình đang mở của chính người dùng đó tự cập nhật (không hủy phiên đăng nhập).
+     */
+    @Transactional
+    public User changeUserStatus(Long userId, UserStatus newStatus, Long adminId) {
+        if (newStatus == null) {
+            throw new IllegalArgumentException("Trạng thái tài khoản không hợp lệ.");
+        }
+        // Khóa dòng user để thao tác đổi trạng thái không race với đặt giá / nâng gậy / khóa khác.
+        User user = userRepository.findByIdForUpdate(userId)
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy người dùng #" + userId));
+
+        if (user.getRole() == UserRole.ROLE_ADMIN) {
+            throw new IllegalStateException("Không thể thay đổi trạng thái tài khoản Admin.");
+        }
+
+        if (newStatus == UserStatus.BANNED) {
+            if (user.getStatus() != UserStatus.BANNED) {
+                banUser(userId, adminId);
+            }
+            return user;
+        }
+
+        UserStatus oldStatus = user.getStatus();
+        if (oldStatus == newStatus) {
+            return user;
+        }
+
+        user.setStatus(newStatus);
+        User saved = userRepository.save(user);
+
+        String action = newStatus == UserStatus.RESTRICTED_BIDDING
+                ? "USER_RESTRICTED_BIDDING"
+                : "USER_ACTIVATED";
+        auditLogFacade.log(action, adminId, "User", userId,
+                "Admin đổi trạng thái tài khoản " + user.getUsername()
+                        + " từ " + oldStatus + " sang " + newStatus);
+
+        RefreshCollector refresh = new RefreshCollector();
+        refresh.addUser(userId);
+        refresh.publish(eventPublisher);
+        return saved;
+    }
+
     @Transactional
     public void banUser(Long userId, Long adminId) {
-        User user = userRepository.findById(userId)
+        User user = userRepository.findByIdForUpdate(userId)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy người dùng #" + userId));
+        if (user.getRole() == UserRole.ROLE_ADMIN) {
+            throw new IllegalStateException("Không thể khóa tài khoản Admin.");
+        }
 
         user.setStatus(UserStatus.BANNED);
         userRepository.save(user);
@@ -154,7 +204,12 @@ public class AccountBanService {
         List<Item> items = itemRepository.findBySellerIdOrderByCreatedAtDesc(seller.getId());
         for (Item item : items) {
             List<Auction> auctions = auctionRepository.findByItemIdOrderByCreatedAtDesc(item.getId());
-            for (Auction auction : auctions) {
+            for (Auction listed : auctions) {
+                // Khóa lại từng phiên trước khi hủy để không race với đặt giá / scheduler / duyệt phiên.
+                Auction auction = auctionRepository.findByIdForUpdate(listed.getId()).orElse(null);
+                if (auction == null) {
+                    continue;
+                }
                 AuctionStatus status = auction.getStatus();
                 if (status == AuctionStatus.PENDING_APPROVAL) {
                     rejectPendingAuctionOfBannedSeller(auction, seller, adminId, refresh);
@@ -281,10 +336,18 @@ public class AccountBanService {
 
     private void cleanupBuyerProxyBids(User bidder, Long adminId, RefreshCollector refresh) {
         List<ProxyBid> proxies = proxyBidRepository.findByBidderId(bidder.getId());
-        for (ProxyBid proxy : proxies) {
-            Auction auction = auctionRepository.findByIdForUpdate(proxy.getAuctionId()).orElse(null);
+        for (ProxyBid listedProxy : proxies) {
+            Auction auction = auctionRepository.findByIdForUpdate(listedProxy.getAuctionId()).orElse(null);
             if (auction == null) {
-                proxyBidRepository.delete(proxy);
+                proxyBidRepository.delete(listedProxy);
+                continue;
+            }
+
+            // Đọc lại ProxyBid sau khi đã khóa phiên để không xử lý dữ liệu cũ (có thể đã bị thay đổi/xóa).
+            ProxyBid proxy = proxyBidRepository
+                    .findByAuctionIdAndBidderId(listedProxy.getAuctionId(), bidder.getId())
+                    .orElse(null);
+            if (proxy == null) {
                 continue;
             }
 
@@ -407,12 +470,18 @@ public class AccountBanService {
         Set<Long> processed = new HashSet<>();
         for (Order order : orderRepository.findByBuyerIdOrderByCreatedAtDesc(user.getId())) {
             if (processed.add(order.getId())) {
-                handleOrderOnBan(order, false, user, adminId, refresh);
+                Order locked = orderRepository.findByIdForUpdate(order.getId()).orElse(null);
+                if (locked != null) {
+                    handleOrderOnBan(locked, false, user, adminId, refresh);
+                }
             }
         }
         for (Order order : orderRepository.findBySellerIdOrderByCreatedAtDesc(user.getId())) {
             if (processed.add(order.getId())) {
-                handleOrderOnBan(order, true, user, adminId, refresh);
+                Order locked = orderRepository.findByIdForUpdate(order.getId()).orElse(null);
+                if (locked != null) {
+                    handleOrderOnBan(locked, true, user, adminId, refresh);
+                }
             }
         }
     }

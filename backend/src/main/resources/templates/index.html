@@ -231,7 +231,7 @@
             document.addEventListener("DOMContentLoaded", function () {
                 // Countdown timers
                 function updateCountdowns() {
-                    const now = new Date().getTime();
+                    const now = (typeof window.getServerNow === "function") ? window.getServerNow() : Date.now();
                     document.querySelectorAll(".countdown-item").forEach(function (el) {
                         const endStr = el.getAttribute("data-endtime");
                         if (!endStr) return;

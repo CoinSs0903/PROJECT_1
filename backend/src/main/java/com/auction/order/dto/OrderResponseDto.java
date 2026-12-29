@@ -22,6 +22,7 @@ public class OrderResponseDto {
     private long shippingFee;
     private boolean shippingFeeConfirmed;
     private long totalAmount;
+    private int platformFeePercent;
 
     private String shippingAddress;
     private String trackingNumber;
@@ -33,6 +34,7 @@ public class OrderResponseDto {
     private boolean isSeller;
     private boolean canPay;
     private boolean canShip;
+    private boolean canMarkDelivered;
     private boolean canConfirmReceived;
     private boolean canReview;
 
@@ -150,6 +152,14 @@ public class OrderResponseDto {
         this.totalAmount = totalAmount;
     }
 
+    public int getPlatformFeePercent() {
+        return platformFeePercent;
+    }
+
+    public void setPlatformFeePercent(int platformFeePercent) {
+        this.platformFeePercent = platformFeePercent;
+    }
+
     public String getShippingAddress() {
         return shippingAddress;
     }
@@ -220,6 +230,14 @@ public class OrderResponseDto {
 
     public void setCanShip(boolean canShip) {
         this.canShip = canShip;
+    }
+
+    public boolean isCanMarkDelivered() {
+        return canMarkDelivered;
+    }
+
+    public void setCanMarkDelivered(boolean canMarkDelivered) {
+        this.canMarkDelivered = canMarkDelivered;
     }
 
     public boolean isCanConfirmReceived() {

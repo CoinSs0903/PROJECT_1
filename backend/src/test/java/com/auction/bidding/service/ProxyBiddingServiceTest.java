@@ -183,6 +183,30 @@ class ProxyBiddingServiceTest {
     }
 
     @Test
+    @DisplayName("Người đã đặt nhưng không dẫn đầu bị RESTRICTED_BIDDING: chặn đặt thêm giá mới")
+    void testRestrictedNonLeaderCannotPlaceNewBid() {
+        // bidder1 dẫn đầu với 1.5M
+        proxyBiddingService.processBid(auction.getId(), bidder1.getId(), 1_500_000L);
+        // bidder2 đã đặt 1.2M nhưng không dẫn đầu
+        proxyBiddingService.processBid(auction.getId(), bidder2.getId(), 1_200_000L);
+
+        bidder2.setStatus(UserStatus.RESTRICTED_BIDDING);
+        userRepository.save(bidder2);
+
+        IllegalStateException ex = assertThrows(IllegalStateException.class, () ->
+                proxyBiddingService.processBid(auction.getId(), bidder2.getId(), 2_000_000L)
+        );
+        assertTrue(ex.getMessage().contains("hạn chế đấu giá"));
+
+        Auction updated = auctionRepository.findById(auction.getId()).orElseThrow();
+        assertEquals(bidder1.getId(), updated.getHighestBidderId());
+        assertEquals(3, updated.getBidCount());
+        assertEquals(1_200_000L,
+                proxyBidRepository.findByAuctionIdAndBidderId(auction.getId(), bidder2.getId())
+                        .orElseThrow().getMaxAmount());
+    }
+
+    @Test
     @DisplayName("Người sau vượt trần người trước: giá hiện tại chỉ nhảy lên trần cũ + bước giá, không lộ trần mới")
     void testNewBidderOutbids_CurrentPriceDoesNotJumpToNewMax() {
         auction.setReservePrice(null);
@@ -435,6 +459,7 @@ class ProxyBiddingServiceTest {
         @Override public List<Item> findByCategoryIdOrderByCreatedAtDesc(Long categoryId) { return Collections.emptyList(); }
         @Override public <S extends Item> S save(S entity) { store.put(entity.getId(), entity); return entity; }
         @Override public Optional<Item> findById(Long id) { return Optional.ofNullable(store.get(id)); }
+        @Override public Optional<Item> findByIdForUpdate(Long id) { return findById(id); }
         @Override public boolean existsById(Long id) { return store.containsKey(id); }
         @Override public long count() { return store.size(); }
         @Override public void deleteById(Long id) { store.remove(id); }
@@ -473,6 +498,7 @@ class ProxyBiddingServiceTest {
         @Override public boolean existsByEmail(String email) { return store.values().stream().anyMatch(u -> u.getEmail().equals(email)); }
         @Override public <S extends User> S save(S entity) { store.put(entity.getId(), entity); return entity; }
         @Override public Optional<User> findById(Long id) { return Optional.ofNullable(store.get(id)); }
+        @Override public Optional<User> findByIdForUpdate(Long id) { return findById(id); }
         @Override public boolean existsById(Long id) { return store.containsKey(id); }
         @Override public long count() { return store.size(); }
         @Override public void deleteById(Long id) { store.remove(id); }

@@ -162,6 +162,11 @@ class UserServiceTest {
             return Optional.ofNullable(db.get(aLong));
         }
 
+        @Override
+        public Optional<User> findByIdForUpdate(Long aLong) {
+            return findById(aLong);
+        }
+
         @Override public boolean existsById(Long aLong) { return db.containsKey(aLong); }
         @Override public List<User> findAll() { return new ArrayList<>(db.values()); }
         @Override public List<User> findAllById(Iterable<Long> longs) { return null; }

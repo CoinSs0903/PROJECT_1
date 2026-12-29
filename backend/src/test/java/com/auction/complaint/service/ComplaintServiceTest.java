@@ -202,6 +202,7 @@ class ComplaintServiceTest {
             return entity;
         }
         @Override public Optional<Complaint> findById(Long id) { return Optional.ofNullable(store.get(id)); }
+        @Override public Optional<Complaint> findByIdForUpdate(Long id) { return findById(id); }
         @Override public boolean existsById(Long id) { return store.containsKey(id); }
         @Override public long count() { return store.size(); }
         @Override public void deleteById(Long id) { store.remove(id); }

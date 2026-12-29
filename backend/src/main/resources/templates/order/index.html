@@ -66,7 +66,7 @@
                             <td th:text="${o.sellerUsername}">seller</td>
                             <td class="fw-bold text-danger" th:text="${T(com.auction.common.util.MoneyUtil).formatVnd(o.totalAmount)}">1.000.000 ₫</td>
                             <td>
-                                <span class="badge" th:classappend="${o.status.name() == 'PAID' or o.status.name() == 'COMPLETED'} ? 'bg-success' : (${o.status.name() == 'AWAITING_PAYMENT'} ? 'bg-warning text-dark' : (${o.status.name() == 'SHIPPED'} ? 'bg-info text-dark' : 'bg-danger'))"
+                                <span class="badge" th:classappend="${o.status.name() == 'COMPLETED'} ? 'bg-success' : (${o.status.name() == 'PAID'} ? 'bg-primary' : (${o.status.name() == 'AWAITING_PAYMENT'} ? 'bg-warning text-dark' : (${o.status.name() == 'SHIPPED' or o.status.name() == 'DELIVERED'} ? 'bg-info text-dark' : 'bg-danger')))"
                                       th:text="${o.status}">AWAITING_PAYMENT</span>
                             </td>
                             <td>
@@ -98,7 +98,7 @@
                             <th>Mã đơn</th>
                             <th>Sản phẩm</th>
                             <th>Người mua</th>
-                            <th>Tiền nhận (sau phí 5%)</th>
+                            <th>Tiền nhận (sau phí sàn)</th>
                             <th>Trạng thái</th>
                             <th>Mã vận đơn</th>
                             <th class="text-end">Thao tác</th>
@@ -117,9 +117,9 @@
                                 </div>
                             </td>
                             <td th:text="${o.buyerUsername}">buyer</td>
-                            <td class="fw-bold text-success" th:text="${T(com.auction.common.util.MoneyUtil).formatVnd((o.finalPrice - T(java.lang.Math).round(o.finalPrice * 0.05)) + o.shippingFee)}">950.000 ₫</td>
+                            <td class="fw-bold text-success" th:text="${T(com.auction.common.util.MoneyUtil).formatVnd((o.finalPrice - T(java.lang.Math).round(o.finalPrice * o.platformFeePercent / 100.0)) + o.shippingFee)}">950.000 ₫</td>
                             <td>
-                                <span class="badge" th:classappend="${o.status.name() == 'PAID' or o.status.name() == 'COMPLETED'} ? 'bg-success' : (${o.status.name() == 'AWAITING_PAYMENT'} ? 'bg-warning text-dark' : (${o.status.name() == 'SHIPPED'} ? 'bg-info text-dark' : 'bg-danger'))"
+                                <span class="badge" th:classappend="${o.status.name() == 'COMPLETED'} ? 'bg-success' : (${o.status.name() == 'PAID'} ? 'bg-primary' : (${o.status.name() == 'AWAITING_PAYMENT'} ? 'bg-warning text-dark' : (${o.status.name() == 'SHIPPED' or o.status.name() == 'DELIVERED'} ? 'bg-info text-dark' : 'bg-danger')))"
                                       th:text="${o.status}">AWAITING_PAYMENT</span>
                             </td>
                             <td>

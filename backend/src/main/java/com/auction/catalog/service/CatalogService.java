@@ -137,7 +137,7 @@ public class CatalogService {
 
     @Transactional
     public ItemResponseDto replaceItemImages(Long sellerId, Long itemId, List<String> allImageUrls) {
-        Item item = itemRepository.findById(itemId)
+        Item item = itemRepository.findByIdForUpdate(itemId)
                 .orElseThrow(() -> new AppException(ErrorCode.ITEM_NOT_FOUND));
         if (!item.getSellerId().equals(sellerId)) {
             throw new AppException(ErrorCode.ITEM_NOT_OWNED);
@@ -177,7 +177,7 @@ public class CatalogService {
 
     @Transactional
     public ItemResponseDto updateItem(Long sellerId, Long itemId, CreateItemRequest request) {
-        Item item = itemRepository.findById(itemId)
+        Item item = itemRepository.findByIdForUpdate(itemId)
                 .orElseThrow(() -> new AppException(ErrorCode.ITEM_NOT_FOUND));
 
         if (!item.getSellerId().equals(sellerId)) {
@@ -228,6 +228,8 @@ public class CatalogService {
 
     @Transactional
     public void deleteItemById(Long itemId) {
+        // Khóa dòng sản phẩm để không xóa/sửa trong lúc một phiên đấu giá đang được tạo từ sản phẩm này.
+        itemRepository.findByIdForUpdate(itemId);
         itemImageRepository.deleteByItemId(itemId);
         itemRepository.deleteById(itemId);
     }

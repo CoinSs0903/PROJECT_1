@@ -87,6 +87,10 @@ public class OrderService {
         order.setShippingFee(0L);
         order.setShippingFeeConfirmed(false);
         order.setTotalAmount(finalPrice);
+        int platformFeePercent = (systemConfigFacade != null)
+                ? systemConfigFacade.getPlatformFeePercent()
+                : 5;
+        order.setPlatformFeePercent(platformFeePercent);
         if (userRepository != null && buyerId != null) {
             userRepository.findById(buyerId).ifPresent(buyer -> {
                 if (buyer.getShippingAddress() != null && !buyer.getShippingAddress().isBlank()) {
@@ -288,12 +292,41 @@ public class OrderService {
         Order updated = orderRepository.save(order);
 
         // Notify buyer
-        notificationFacade.sendNotification(order.getBuyerId(), "GENERAL", "Đơn hàng đang được vận chuyển",
-                "Đơn hàng #" + order.getId() + " đã được người bán gửi đi. Mã vận đơn: " + trackingNumber,
+        notificationFacade.sendNotification(order.getBuyerId(), "GENERAL", "Đơn hàng đã được gửi đi",
+                "Người bán đã gửi đơn hàng #" + order.getId() + " đi. Mã vận đơn: " + trackingNumber,
                 "/orders/" + order.getId());
 
         auditLogFacade.log("ORDER_SHIPPED", sellerId, "Order", order.getId(),
-                "Người bán cập nhật mã vận đơn: " + trackingNumber);
+                "Người bán xác nhận đã gửi hàng, mã vận đơn: " + trackingNumber);
+
+        return updated;
+    }
+
+    /**
+     * SHIPPED -> DELIVERED: Người bán xác nhận đơn hàng đang trên đường giao tới người mua.
+     */
+    @Transactional
+    public Order markOrderDelivered(Long orderId, Long sellerId) {
+        Order order = orderRepository.findByIdForUpdate(orderId)
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy đơn hàng: " + orderId));
+
+        if (!order.getSellerId().equals(sellerId)) {
+            throw new IllegalArgumentException("Bạn không phải người bán của đơn hàng này.");
+        }
+
+        if (order.getStatus() != OrderStatus.SHIPPED) {
+            throw new IllegalStateException("Chỉ có thể cập nhật trạng thái đang giao hàng khi đơn hàng đã được gửi đi (SHIPPED).");
+        }
+
+        order.setStatus(OrderStatus.DELIVERED);
+        Order updated = orderRepository.save(order);
+
+        notificationFacade.sendNotification(order.getBuyerId(), "GENERAL", "Đơn hàng đang trên đường giao",
+                "Đơn hàng #" + order.getId() + " đang trên đường giao tới bạn. Vui lòng xác nhận khi nhận hàng thành công.",
+                "/orders/" + order.getId());
+
+        auditLogFacade.log("ORDER_DELIVERED", sellerId, "Order", order.getId(),
+                "Đơn hàng #" + order.getId() + " đang trên đường giao tới người mua");
 
         return updated;
     }
@@ -307,18 +340,25 @@ public class OrderService {
             throw new IllegalArgumentException("Bạn không phải người mua của đơn hàng này.");
         }
 
-        if (order.getStatus() != OrderStatus.SHIPPED && order.getStatus() != OrderStatus.DELIVERED) {
-            throw new IllegalStateException("Chỉ có thể xác nhận nhận hàng khi đơn hàng đã được giao (SHIPPED/DELIVERED).");
+        if (order.getStatus() != OrderStatus.DELIVERED) {
+            throw new IllegalStateException("Chỉ có thể xác nhận nhận hàng khi đơn hàng đang ở trạng thái DELIVERED (đang giao).");
         }
 
         order.setStatus(OrderStatus.COMPLETED);
         Order updated = orderRepository.save(order);
 
-        // Payout to seller: dynamic fee % on finalPrice ONLY; seller receives (100% - fee%) finalPrice + 100% shippingFee
-        double feeRatio = (systemConfigFacade != null)
-                ? (systemConfigFacade.getPlatformFeePercent() / 100.0)
-                : 0.05;
-        int feePctDisplay = (systemConfigFacade != null) ? systemConfigFacade.getPlatformFeePercent() : 5;
+        // Payout to seller: dùng snapshot phí sàn đã chốt trên đơn hàng, không đọc cấu hình hiện tại.
+        // Seller nhận (100% - fee%) finalPrice + 100% shippingFee.
+        int feePctDisplay;
+        if (order.getPlatformFeePercent() != null) {
+            feePctDisplay = order.getPlatformFeePercent();
+        } else {
+            // Đơn cũ chưa có snapshot: chốt theo cấu hình hiện tại rồi lưu lại.
+            feePctDisplay = (systemConfigFacade != null) ? systemConfigFacade.getPlatformFeePercent() : 5;
+            order.setPlatformFeePercent(feePctDisplay);
+            orderRepository.save(order);
+        }
+        double feeRatio = feePctDisplay / 100.0;
         long netItemAmount = order.getFinalPrice() - Math.round(order.getFinalPrice() * feeRatio);
         long totalSellerPayout = netItemAmount + order.getShippingFee();
         String idempotencyKey = "PAYOUT_" + order.getId();
@@ -342,14 +382,23 @@ public class OrderService {
     public Order adminReleasePayout(Long orderId, Long adminId) {
         Order order = orderRepository.findByIdForUpdate(orderId)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy đơn hàng: " + orderId));
-        if (order.getStatus() != OrderStatus.SHIPPED && order.getStatus() != OrderStatus.PAID) {
-            throw new IllegalStateException("Chỉ có thể giải ngân cho đơn hàng đã thanh toán / đang giao hàng.");
+        if (order.getStatus() != OrderStatus.SHIPPED
+                && order.getStatus() != OrderStatus.DELIVERED
+                && order.getStatus() != OrderStatus.PAID) {
+            throw new IllegalStateException("Chỉ có thể giải ngân cho đơn hàng đã thanh toán / đã gửi / đang giao hàng.");
         }
         return confirmReceived(orderId, order.getBuyerId());
     }
 
     @Transactional
     public void cancelUnpaidOrder(Long orderId) {
+        // Khóa user (buyer) trước rồi mới khóa đơn: cùng thứ tự với AccountBanService (user -> order)
+        // để tránh deadlock khi vừa ghi gậy vừa bị Admin khóa/mở khóa tài khoản.
+        Order snapshot = orderRepository.findById(orderId)
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy đơn hàng: " + orderId));
+        if (userRepository != null && snapshot.getBuyerId() != null) {
+            userRepository.findByIdForUpdate(snapshot.getBuyerId());
+        }
         Order order = orderRepository.findByIdForUpdate(orderId)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy đơn hàng: " + orderId));
 
@@ -383,16 +432,20 @@ public class OrderService {
      */
     @Transactional
     public Auction relistAuction(Long auctionId, Long sellerId) {
-        Auction oldAuction = auctionRepository.findById(auctionId)
+        Auction snapshot = auctionRepository.findById(auctionId)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy phiên đấu giá: " + auctionId));
 
-        Item item = itemRepository.findById(oldAuction.getItemId())
+        // Khóa sản phẩm trước rồi khóa phiên cũ: cùng thứ tự với luồng tạo phiên / duyệt phiên
+        // để hai request relist đồng thời không thể cùng tạo 2 phiên mới.
+        Item item = itemRepository.findByIdForUpdate(snapshot.getItemId())
                 .orElseThrow(() -> new IllegalStateException("Không tìm thấy sản phẩm"));
 
         if (!item.getSellerId().equals(sellerId)) {
             throw new IllegalArgumentException("Bạn không có quyền đăng lại sản phẩm này.");
         }
 
+        Auction oldAuction = auctionRepository.findByIdForUpdate(auctionId)
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy phiên đấu giá: " + auctionId));
         validateRelistAllowed(oldAuction, item);
 
         // Tạo phiên mới từ sản phẩm cũ
@@ -420,16 +473,18 @@ public class OrderService {
 
     @Transactional
     public Auction relistAuctionForApproval(Long auctionId, Long sellerId) {
-        Auction oldAuction = auctionRepository.findById(auctionId)
+        Auction snapshot = auctionRepository.findById(auctionId)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy phiên đấu giá: " + auctionId));
 
-        Item item = itemRepository.findById(oldAuction.getItemId())
+        Item item = itemRepository.findByIdForUpdate(snapshot.getItemId())
                 .orElseThrow(() -> new IllegalStateException("Không tìm thấy sản phẩm"));
 
         if (!item.getSellerId().equals(sellerId)) {
             throw new IllegalArgumentException("Bạn không có quyền đăng lại sản phẩm này.");
         }
 
+        Auction oldAuction = auctionRepository.findByIdForUpdate(auctionId)
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy phiên đấu giá: " + auctionId));
         validateRelistAllowed(oldAuction, item);
 
         Auction newAuction = new Auction();
@@ -512,6 +567,10 @@ public class OrderService {
         dto.setSellerUsername(seller != null ? seller.getUsername() : "seller");
 
         dto.setPurchaseType(order.getPurchaseType());
+        int platformFeePercent = (order.getPlatformFeePercent() != null)
+                ? order.getPlatformFeePercent()
+                : ((systemConfigFacade != null) ? systemConfigFacade.getPlatformFeePercent() : 5);
+        dto.setPlatformFeePercent(platformFeePercent);
         dto.setFinalPrice(order.getFinalPrice());
         dto.setShippingFee(order.getShippingFee());
         dto.setShippingFeeConfirmed(order.isShippingFeeConfirmed());
@@ -536,7 +595,8 @@ public class OrderService {
                 && order.isShippingFeeConfirmed()
                 && LocalDateTime.now().isBefore(order.getPaymentDeadline()));
         dto.setCanShip(isSeller && order.getStatus() == OrderStatus.PAID);
-        dto.setCanConfirmReceived(isBuyer && order.getStatus() == OrderStatus.SHIPPED);
+        dto.setCanMarkDelivered(isSeller && order.getStatus() == OrderStatus.SHIPPED);
+        dto.setCanConfirmReceived(isBuyer && order.getStatus() == OrderStatus.DELIVERED);
         dto.setCanReview(order.getStatus() == OrderStatus.COMPLETED);
 
         return dto;

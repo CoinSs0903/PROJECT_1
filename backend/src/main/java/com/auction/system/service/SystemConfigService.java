@@ -5,6 +5,7 @@ import com.auction.system.entity.SystemConfig;
 import com.auction.system.facade.SystemConfigFacade;
 import com.auction.system.repository.SystemConfigRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.Map;
@@ -57,8 +58,10 @@ public class SystemConfigService implements SystemConfigFacade {
         return MoneyUtil.calculateMinimumNextBid(currentPrice, 0);
     }
 
+    @Transactional
     public void updateConfig(String key, String value, String description) {
-        SystemConfig config = systemConfigRepository.findByConfigKey(key)
+        // Khóa dòng cấu hình để các cập nhật đồng thời không ghi đè lẫn nhau / không tạo trùng key.
+        SystemConfig config = systemConfigRepository.findByConfigKeyForUpdate(key)
                 .orElseGet(() -> {
                     SystemConfig c = new SystemConfig();
                     c.setConfigKey(key);

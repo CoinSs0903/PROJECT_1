@@ -411,13 +411,13 @@
                             </td>
                             <td>
                                 <span class="badge"
-                                      th:classappend="${o.status == 'COMPLETED' or o.status == 'PAID'} ? 'bg-success' : (${o.status == 'AWAITING_PAYMENT'} ? 'bg-warning text-dark' : (${o.status == 'SHIPPED'} ? 'bg-info text-dark' : 'bg-danger'))"
+                                      th:classappend="${o.status == 'COMPLETED'} ? 'bg-success' : (${o.status == 'PAID'} ? 'bg-primary' : (${o.status == 'AWAITING_PAYMENT'} ? 'bg-warning text-dark' : (${o.status == 'SHIPPED' or o.status == 'DELIVERED'} ? 'bg-info text-dark' : 'bg-danger')))"
                                       th:text="${o.status}">AWAITING_PAYMENT</span>
                             </td>
                             <td class="text-end">
                                 <div class="d-inline-flex gap-1 flex-wrap justify-content-end">
                                     <a th:href="@{'/orders/' + ${o.id}}" class="btn btn-outline-primary btn-sm">Chi Tiết</a>
-                                    <form th:if="${o.status == 'SHIPPED'}" th:action="@{'/admin/orders/' + ${o.id} + '/payout'}" method="post" class="d-inline"
+                                    <form th:if="${o.status == 'SHIPPED' or o.status == 'DELIVERED'}" th:action="@{'/admin/orders/' + ${o.id} + '/payout'}" method="post" class="d-inline"
                                           onsubmit="return confirm('Xác nhận hoàn tất đơn hàng và giải ngân gộp (Tiền hàng + Phí vận chuyển) cho Người bán?');">
                                         <button type="submit" class="btn btn-success btn-sm fw-semibold">Giải Ngân</button>
                                     </form>
@@ -461,15 +461,23 @@
                                       th:text="${u.unpaidStrikesCount + ' / ' + maxUnpaidStrikes + ' gậy'}">0 gậy</span>
                             </td>
                             <td>
-                                <span class="badge" th:classappend="${u.status.name() == 'ACTIVE'} ? 'bg-success' : 'bg-danger'" th:text="${u.status}">ACTIVE</span>
+                                <span class="badge"
+                                      th:classappend="${u.status.name() == 'ACTIVE'} ? 'bg-success' : (${u.status.name() == 'RESTRICTED_BIDDING'} ? 'bg-warning text-dark' : 'bg-danger')"
+                                      th:text="${u.status}">ACTIVE</span>
                             </td>
                             <td class="text-end">
-                                <form th:if="${u.status.name() != 'BANNED' and u.role.name() != 'ROLE_ADMIN'}" th:action="@{'/admin/users/' + ${u.id} + '/ban'}" method="post" class="d-inline" onsubmit="return confirm('Khóa vĩnh viễn tài khoản này? Các phiên đấu giá và đơn hàng chưa giao liên quan sẽ được tự động hủy/hoàn tiền.');">
-                                    <button type="submit" class="btn btn-outline-danger btn-sm">Khóa</button>
+                                <form th:if="${u.role.name() != 'ROLE_ADMIN'}"
+                                      th:action="@{'/admin/users/' + ${u.id} + '/status'}" method="post"
+                                      class="d-inline-flex gap-1 align-items-center justify-content-end"
+                                      onsubmit="return this.querySelector('select[name=status]').value !== 'BANNED' || confirm('Khóa vĩnh viễn tài khoản này? Các phiên đấu giá và đơn hàng chưa giao liên quan sẽ được tự động hủy/hoàn tiền.');">
+                                    <select name="status" class="form-select form-select-sm" style="width: auto;" aria-label="Trạng thái tài khoản">
+                                        <option value="ACTIVE" th:selected="${u.status.name() == 'ACTIVE'}">ACTIVE</option>
+                                        <option value="RESTRICTED_BIDDING" th:selected="${u.status.name() == 'RESTRICTED_BIDDING'}">RESTRICTED_BIDDING</option>
+                                        <option value="BANNED" th:selected="${u.status.name() == 'BANNED'}">BANNED</option>
+                                    </select>
+                                    <button type="submit" class="btn btn-outline-primary btn-sm">Lưu</button>
                                 </form>
-                                <form th:if="${u.status.name() != 'ACTIVE' and u.role.name() != 'ROLE_ADMIN'}" th:action="@{'/admin/users/' + ${u.id} + '/unban'}" method="post" class="d-inline">
-                                    <button type="submit" class="btn btn-outline-success btn-sm">Mở Khóa</button>
-                                </form>
+                                <span th:if="${u.role.name() == 'ROLE_ADMIN'}" class="text-muted small">Không thể thay đổi</span>
                             </td>
                         </tr>
                         </tbody>

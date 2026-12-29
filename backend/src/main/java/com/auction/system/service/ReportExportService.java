@@ -78,7 +78,9 @@ public class ReportExportService {
 
     private long escrowHolding(List<Order> orders) {
         return orders.stream()
-                .filter(o -> o.getStatus() == OrderStatus.PAID || o.getStatus() == OrderStatus.SHIPPED)
+                .filter(o -> o.getStatus() == OrderStatus.PAID
+                        || o.getStatus() == OrderStatus.SHIPPED
+                        || o.getStatus() == OrderStatus.DELIVERED)
                 .mapToLong(Order::getTotalAmount)
                 .sum();
     }

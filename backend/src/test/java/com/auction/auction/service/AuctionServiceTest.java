@@ -236,6 +236,29 @@ class AuctionServiceTest {
     }
 
     @Test
+    @DisplayName("Người mua bị RESTRICTED_BIDDING không thể Mua Ngay (kể cả đã đặt giá nhưng không dẫn đầu)")
+    void testBuyItNow_RestrictedBidderIsBlocked() {
+        CreateAuctionRequest req = new CreateAuctionRequest();
+        req.setItemId(item.getId());
+        req.setStartingPrice(10_000_000L);
+        req.setStepPrice(500_000L);
+        req.setBuyItNowPrice(20_000_000L);
+        Auction created = auctionService.createAuction(seller.getId(), req);
+
+        buyer.setStatus(UserStatus.RESTRICTED_BIDDING);
+        userRepository.save(buyer);
+
+        IllegalStateException ex = assertThrows(IllegalStateException.class, () ->
+                auctionService.executeBuyItNow(created.getId(), buyer.getId())
+        );
+        assertTrue(ex.getMessage().contains("hạn chế đấu giá"));
+
+        Auction unchanged = auctionRepository.findById(created.getId()).orElseThrow();
+        assertEquals(AuctionStatus.ACTIVE, unchanged.getStatus());
+        assertTrue(orderRepository.findAll().isEmpty());
+    }
+
+    @Test
     @DisplayName("Người bán tự mua ngay sản phẩm của mình sẽ bị từ chối")
     void testBuyItNow_SellerCannotBuyOwnItem() {
         CreateAuctionRequest req = new CreateAuctionRequest();
@@ -398,6 +421,7 @@ class AuctionServiceTest {
         @Override public List<Item> findByCategoryIdOrderByCreatedAtDesc(Long categoryId) { return Collections.emptyList(); }
         @Override public <S extends Item> S save(S entity) { store.put(entity.getId(), entity); return entity; }
         @Override public Optional<Item> findById(Long id) { return Optional.ofNullable(store.get(id)); }
+        @Override public Optional<Item> findByIdForUpdate(Long id) { return findById(id); }
         @Override public boolean existsById(Long id) { return store.containsKey(id); }
         @Override public long count() { return store.size(); }
         @Override public void deleteById(Long id) { store.remove(id); }
@@ -508,6 +532,7 @@ class AuctionServiceTest {
         @Override public boolean existsByEmail(String email) { return store.values().stream().anyMatch(u -> u.getEmail().equals(email)); }
         @Override public <S extends User> S save(S entity) { store.put(entity.getId(), entity); return entity; }
         @Override public Optional<User> findById(Long id) { return Optional.ofNullable(store.get(id)); }
+        @Override public Optional<User> findByIdForUpdate(Long id) { return findById(id); }
         @Override public boolean existsById(Long id) { return store.containsKey(id); }
         @Override public long count() { return store.size(); }
         @Override public void deleteById(Long id) { store.remove(id); }

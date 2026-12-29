@@ -350,7 +350,8 @@ public class AdminController {
         long escrowHoldingAmount = 0L;
         for (Order o : allOrders) {
             if (o.getStatus() == com.auction.order.entity.OrderStatus.PAID
-                    || o.getStatus() == com.auction.order.entity.OrderStatus.SHIPPED) {
+                    || o.getStatus() == com.auction.order.entity.OrderStatus.SHIPPED
+                    || o.getStatus() == com.auction.order.entity.OrderStatus.DELIVERED) {
                 escrowHoldingAmount += o.getTotalAmount();
             }
             Auction auc = auctionMap.get(o.getAuctionId());
@@ -682,7 +683,7 @@ public class AdminController {
             @RequestParam(value = "autoSlot", defaultValue = "false") boolean autoSlot,
             @AuthenticationPrincipal CustomUserDetails adminDetails,
             RedirectAttributes redirectAttributes) {
-        Item item = itemRepository.findById(itemId).orElse(null);
+        Item item = itemRepository.findByIdForUpdate(itemId).orElse(null);
         if (item == null) {
             redirectAttributes.addFlashAttribute("errorMessage", "Không tìm thấy mặt hàng #" + itemId);
             return "redirect:/admin#items";
@@ -739,7 +740,7 @@ public class AdminController {
             @PathVariable("id") Long itemId,
             @AuthenticationPrincipal CustomUserDetails adminDetails,
             RedirectAttributes redirectAttributes) {
-        Item item = itemRepository.findById(itemId).orElse(null);
+        Item item = itemRepository.findByIdForUpdate(itemId).orElse(null);
         if (item == null) {
             redirectAttributes.addFlashAttribute("errorMessage", "Không tìm thấy mặt hàng #" + itemId);
             return "redirect:/admin#items";
@@ -957,13 +958,37 @@ public class AdminController {
         return "redirect:/admin#configs";
     }
 
+    @PostMapping("/users/{id}/status")
+    public String changeUserStatus(@PathVariable("id") Long userId,
+                                   @RequestParam("status") UserStatus status,
+                                   @AuthenticationPrincipal CustomUserDetails adminDetails,
+                                   RedirectAttributes redirectAttributes) {
+        try {
+            Long adminId = adminDetails != null ? adminDetails.getId() : 0L;
+            accountBanService.changeUserStatus(userId, status, adminId);
+            if (status == UserStatus.BANNED) {
+                redirectAttributes.addFlashAttribute("successMessage",
+                        "Đã khóa vĩnh viễn tài khoản #" + userId + " và dọn dẹp các phiên đấu giá / đơn hàng liên quan.");
+            } else if (status == UserStatus.RESTRICTED_BIDDING) {
+                redirectAttributes.addFlashAttribute("successMessage",
+                        "Đã chuyển tài khoản #" + userId + " sang trạng thái RESTRICTED_BIDDING (hạn chế đấu giá).");
+            } else {
+                redirectAttributes.addFlashAttribute("successMessage",
+                        "Đã kích hoạt tài khoản #" + userId + " (ACTIVE).");
+            }
+        } catch (Exception e) {
+            redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
+        }
+        return "redirect:/admin#users";
+    }
+
     @PostMapping("/users/{id}/ban")
     public String banUser(@PathVariable("id") Long userId,
                           @AuthenticationPrincipal CustomUserDetails adminDetails,
                           RedirectAttributes redirectAttributes) {
         try {
             Long adminId = adminDetails != null ? adminDetails.getId() : 0L;
-            accountBanService.banUser(userId, adminId);
+            accountBanService.changeUserStatus(userId, UserStatus.BANNED, adminId);
             redirectAttributes.addFlashAttribute("successMessage",
                     "Đã khóa vĩnh viễn tài khoản #" + userId + " và dọn dẹp các phiên đấu giá / đơn hàng liên quan.");
         } catch (Exception e) {
@@ -976,13 +1001,13 @@ public class AdminController {
     public String unbanUser(@PathVariable("id") Long userId,
                             @AuthenticationPrincipal CustomUserDetails adminDetails,
                             RedirectAttributes redirectAttributes) {
-        userRepository.findById(userId).ifPresent(u -> {
-            u.setStatus(UserStatus.ACTIVE);
-            userRepository.save(u);
+        try {
             Long adminId = adminDetails != null ? adminDetails.getId() : 0L;
-            auditLogFacade.log("USER_UNBANNED", adminId, "User", userId, "Admin mở khóa tài khoản " + u.getUsername());
-        });
-        redirectAttributes.addFlashAttribute("successMessage", "Đã kích hoạt lại tài khoản #" + userId);
+            accountBanService.changeUserStatus(userId, UserStatus.ACTIVE, adminId);
+            redirectAttributes.addFlashAttribute("successMessage", "Đã kích hoạt lại tài khoản #" + userId);
+        } catch (Exception e) {
+            redirectAttributes.addFlashAttribute("errorMessage", e.getMessage());
+        }
         return "redirect:/admin#users";
     }
 

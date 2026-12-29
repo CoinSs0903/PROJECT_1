@@ -17,7 +17,7 @@
         </div>
         <div>
             <span class="badge fs-6 px-3 py-2"
-                  th:classappend="${order.status.name() == 'PAID' or order.status.name() == 'COMPLETED'} ? 'bg-success' : (${order.status.name() == 'AWAITING_PAYMENT'} ? 'bg-warning text-dark' : (${order.status.name() == 'SHIPPED'} ? 'bg-info text-dark' : 'bg-danger'))"
+                  th:classappend="${order.status.name() == 'COMPLETED'} ? 'bg-success' : (${order.status.name() == 'PAID'} ? 'bg-primary' : (${order.status.name() == 'AWAITING_PAYMENT'} ? 'bg-warning text-dark' : (${order.status.name() == 'SHIPPED' or order.status.name() == 'DELIVERED'} ? 'bg-info text-dark' : 'bg-danger')))"
                   th:text="${order.status}">AWAITING_PAYMENT</span>
         </div>
     </div>
@@ -32,13 +32,13 @@
                 </div>
             </div>
             <div class="col-3">
-                <div class="p-2 rounded" th:classappend="${order.status.name() == 'PAID' or order.status.name() == 'SHIPPED' or order.status.name() == 'COMPLETED'} ? 'bg-primary text-white' : (${order.status.name() == 'AWAITING_PAYMENT'} ? 'bg-warning text-dark border border-warning' : 'bg-light text-muted')">
+                <div class="p-2 rounded" th:classappend="${order.status.name() == 'PAID' or order.status.name() == 'SHIPPED' or order.status.name() == 'DELIVERED' or order.status.name() == 'COMPLETED'} ? 'bg-primary text-white' : (${order.status.name() == 'AWAITING_PAYMENT'} ? 'bg-warning text-dark border border-warning' : 'bg-light text-muted')">
                     <i class="bi bi-wallet2 fs-4 d-block"></i>
                     <span class="small fw-bold">2. Thanh Toán</span>
                 </div>
             </div>
             <div class="col-3">
-                <div class="p-2 rounded" th:classappend="${order.status.name() == 'SHIPPED' or order.status.name() == 'COMPLETED'} ? 'bg-primary text-white' : 'bg-light text-muted'">
+                <div class="p-2 rounded" th:classappend="${order.status.name() == 'SHIPPED' or order.status.name() == 'DELIVERED' or order.status.name() == 'COMPLETED'} ? 'bg-primary text-white' : 'bg-light text-muted'">
                     <i class="bi bi-truck fs-4 d-block"></i>
                     <span class="small fw-bold">3. Vận Chuyển</span>
                 </div>
@@ -87,12 +87,12 @@
                     </div>
                     <div th:if="${order.isSeller}" class="mt-2 pt-2 border-top small text-muted">
                         <div class="d-flex justify-content-between">
-                            <span>Phí hoa hồng sàn (5% chỉ tính trên giá chốt sản phẩm):</span>
-                            <span th:text="${'-' + T(com.auction.common.util.MoneyUtil).formatVnd(T(java.lang.Math).round(order.finalPrice * 0.05))}">-50.000 ₫</span>
+                            <span>Phí hoa hồng sàn (<span th:text="${order.platformFeePercent}">5</span>% chỉ tính trên giá chốt sản phẩm):</span>
+                            <span th:text="${'-' + T(com.auction.common.util.MoneyUtil).formatVnd(T(java.lang.Math).round(order.finalPrice * order.platformFeePercent / 100.0))}">-50.000 ₫</span>
                         </div>
                         <div class="d-flex justify-content-between text-success fw-semibold mt-1">
                             <span>Tổng tiền Admin chuyển về cho Người bán (Tiền hàng + 100% Phí ship):</span>
-                            <span th:text="${T(com.auction.common.util.MoneyUtil).formatVnd((order.finalPrice - T(java.lang.Math).round(order.finalPrice * 0.05)) + order.shippingFee)}">950.000 ₫</span>
+                            <span th:text="${T(com.auction.common.util.MoneyUtil).formatVnd((order.finalPrice - T(java.lang.Math).round(order.finalPrice * order.platformFeePercent / 100.0)) + order.shippingFee)}">950.000 ₫</span>
                         </div>
                     </div>
                 </div>
@@ -139,12 +139,12 @@
                         </button>
                     </form>
                 </div>
-                <div th:if="${order.status.name() == 'PAID' or order.status.name() == 'SHIPPED'}">
+                <div th:if="${order.status.name() == 'PAID' or order.status.name() == 'SHIPPED' or order.status.name() == 'DELIVERED'}">
                     <div class="alert alert-info py-2 small mb-3">
                         Admin đang giữ bảo chứng <strong th:text="${T(com.auction.common.util.MoneyUtil).formatVnd(order.totalAmount)}"></strong>
                         (Tiền hàng + Phí vận chuyển) từ người mua.
                     </div>
-                    <form th:if="${order.status.name() == 'SHIPPED'}" th:action="@{'/admin/orders/' + ${order.id} + '/payout'}" method="post"
+                    <form th:if="${order.status.name() == 'SHIPPED' or order.status.name() == 'DELIVERED'}" th:action="@{'/admin/orders/' + ${order.id} + '/payout'}" method="post"
                           onsubmit="return confirm('Xác nhận hoàn tất giao nhận và chuyển giải ngân gộp (Tiền hàng + Phí vận chuyển) cho Người bán?');">
                         <input type="hidden" name="redirectToOrder" value="true">
                         <button type="submit" class="btn btn-success w-100 fw-bold">
@@ -235,6 +235,19 @@
                 </form>
             </div>
 
+            <!-- 2B. Seller: Mark Order In Transit (DELIVERED) -->
+            <div th:if="${order.canMarkDelivered}" class="card border-info shadow-sm rounded-3 p-4 mb-4">
+                <h5 class="fw-bold text-info-emphasis mb-3"><i class="bi bi-truck me-2"></i>Đơn Hàng Đang Trên Đường Giao</h5>
+                <p class="small text-muted mb-3">
+                    Xác nhận đơn hàng <strong>#<span th:text="${order.id}">1</span></strong> đã được giao cho đơn vị vận chuyển và đang trên đường giao tới người mua.
+                </p>
+                <form th:action="@{'/orders/' + ${order.id} + '/deliver'}" method="post">
+                    <button type="submit" class="btn btn-info w-100 fw-bold text-white">
+                        <i class="bi bi-truck me-1"></i> Xác Nhận Đang Trên Đường Giao
+                    </button>
+                </form>
+            </div>
+
             <!-- 3. Buyer: Confirm Received Action -->
             <div th:if="${order.canConfirmReceived}" class="card border-success shadow-sm rounded-3 p-4 mb-4 bg-success bg-opacity-10">
                 <h5 class="fw-bold text-success mb-3"><i class="bi bi-box-seam me-2"></i>Xác Nhận Đã Nhận Hàng</h5>
@@ -278,7 +291,7 @@
             </div>
 
             <!-- 6. Buyer & Seller: File Complaint with Evidence Upload (FR-BI-06 / BR-27) -->
-            <div th:if="${(order.isBuyer or order.isSeller) and (order.status.name() == 'PAID' or order.status.name() == 'SHIPPED' or order.status.name() == 'COMPLETED')}" class="card border-danger p-4 mb-4">
+            <div th:if="${(order.isBuyer or order.isSeller) and (order.status.name() == 'PAID' or order.status.name() == 'SHIPPED' or order.status.name() == 'DELIVERED' or order.status.name() == 'COMPLETED')}" class="card border-danger p-4 mb-4">
                 <h6 class="fw-bold text-danger mb-3"><i class="bi bi-exclamation-octagon-fill me-1"></i> Gửi Khiếu Nại Đơn Hàng</h6>
                 <form th:action="@{'/orders/' + ${order.id} + '/complaint'}" method="post" enctype="multipart/form-data">
                     <div class="mb-2">

@@ -93,7 +93,8 @@ public class AuctionService {
 
     @Transactional
     public Auction createAuction(Long sellerId, CreateAuctionRequest req) {
-        Item item = itemRepository.findById(req.getItemId())
+        // Khóa dòng sản phẩm để tuần tự hóa việc tạo phiên / relist / sửa-xóa sản phẩm cùng lúc.
+        Item item = itemRepository.findByIdForUpdate(req.getItemId())
                 .orElseThrow(() -> new IllegalArgumentException("Sản phẩm không tồn tại: " + req.getItemId()));
 
         if (!item.getSellerId().equals(sellerId)) {
@@ -159,7 +160,8 @@ public class AuctionService {
 
     @Transactional
     public Auction submitAuctionForApproval(Long sellerId, CreateAuctionRequest req) {
-        Item item = itemRepository.findById(req.getItemId())
+        // Khóa dòng sản phẩm để tránh 2 request đồng thời cùng tạo phiên chờ duyệt.
+        Item item = itemRepository.findByIdForUpdate(req.getItemId())
                 .orElseThrow(() -> new IllegalArgumentException("Sản phẩm không tồn tại: " + req.getItemId()));
 
         if (!item.getSellerId().equals(sellerId)) {
@@ -271,6 +273,7 @@ public class AuctionService {
         dto.setEndTime(auction.getEndTime());
         dto.setStatus(auction.getStatus());
         dto.setRejectionReason(auction.getRejectionReason());
+        dto.setServerTime(System.currentTimeMillis());
 
         if (auction.getHighestBidderId() != null) {
             userRepository.findById(auction.getHighestBidderId()).ifPresent(bidder -> {
@@ -404,6 +407,16 @@ public class AuctionService {
 
     @Transactional
     public Order executeBuyItNow(Long auctionId, Long buyerId) {
+        // Khóa người mua trước (cùng thứ tự với Admin khóa tài khoản & processBid) rồi mới khóa phiên.
+        User buyer = userRepository.findByIdForUpdate(buyerId)
+                .orElseThrow(() -> new IllegalArgumentException("Người dùng không tồn tại: " + buyerId));
+        if (buyer.getStatus() == com.auction.user.entity.UserStatus.RESTRICTED_BIDDING) {
+            throw new IllegalStateException("Tài khoản của bạn đang bị hạn chế đấu giá. Bạn không thể đặt thêm giá mới hoặc Mua Ngay.");
+        }
+        if (buyer.getStatus() != com.auction.user.entity.UserStatus.ACTIVE) {
+            throw new IllegalStateException("Tài khoản của bạn đã bị khóa, không thể thực hiện Mua Ngay.");
+        }
+
         Auction auction = auctionRepository.findByIdForUpdate(auctionId)
                 .orElseThrow(() -> new IllegalArgumentException("Phiên đấu giá không tồn tại: " + auctionId));
 
@@ -417,12 +430,6 @@ public class AuctionService {
         if (item.getSellerId().equals(buyerId)) {
             throw new IllegalArgumentException("Bạn không thể mua ngay sản phẩm do chính mình đăng bán.");
         }
-
-        userRepository.findById(buyerId).ifPresent(buyer -> {
-            if (buyer.getStatus() != com.auction.user.entity.UserStatus.ACTIVE) {
-                throw new IllegalStateException("Tài khoản của bạn đang bị hạn chế hoặc bị khóa, không thể thực hiện Mua Ngay.");
-            }
-        });
 
         if (auction.getBuyItNowPrice() == null) {
             throw new IllegalStateException("Phiên đấu giá này không có tuỳ chọn Mua Ngay.");

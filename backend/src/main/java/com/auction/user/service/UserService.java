@@ -81,7 +81,8 @@ public class UserService {
 
     @Transactional
     public User updateProfile(Long userId, UserProfileDto dto) {
-        User user = findById(userId);
+        User user = userRepository.findByIdForUpdate(userId)
+                .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
         user.setFullName(dto.getFullName());
         user.setPhoneNumber(dto.getPhoneNumber());
         user.setShippingAddress(dto.getShippingAddress());
@@ -92,7 +93,9 @@ public class UserService {
 
     @Transactional
     public void recordUnpaidStrike(Long userId) {
-        User user = findById(userId);
+        // Khóa dòng user để nhiều đơn quá hạn bị xử lý đồng thời không làm mất lượt cộng gậy.
+        User user = userRepository.findByIdForUpdate(userId)
+                .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
         user.setUnpaidStrikesCount(user.getUnpaidStrikesCount() + 1);
         int maxStrikes = (systemConfigFacade != null) ? systemConfigFacade.getMaxUnpaidStrikes() : 3;
         if (user.getUnpaidStrikesCount() >= maxStrikes && user.getStatus() != UserStatus.BANNED) {

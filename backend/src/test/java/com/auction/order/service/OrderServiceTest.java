@@ -11,6 +11,7 @@ import com.auction.order.entity.Order;
 import com.auction.order.entity.OrderStatus;
 import com.auction.order.entity.PurchaseType;
 import com.auction.order.repository.OrderRepository;
+import com.auction.system.facade.SystemConfigFacade;
 import com.auction.user.entity.User;
 import com.auction.user.entity.UserStatus;
 import com.auction.user.repository.UserRepository;
@@ -160,12 +161,23 @@ class OrderServiceTest {
     }
 
     @Test
+    @DisplayName("Người bán xác nhận đơn đang giao: SHIPPED chuyển sang DELIVERED")
+    void testMarkOrderDelivered_Success() {
+        order.setStatus(OrderStatus.SHIPPED);
+        orderRepository.save(order);
+
+        Order delivered = orderService.markOrderDelivered(order.getId(), seller.getId());
+
+        assertEquals(OrderStatus.DELIVERED, delivered.getStatus());
+    }
+
+    @Test
     @DisplayName("Người mua xác nhận nhận hàng: Đơn chuyển COMPLETED và giải ngân 95% tiền hàng + 100% phí ship")
     void testConfirmReceived_SuccessAndPayout() {
         order.setFinalPrice(10_000L);
         order.setShippingFee(3_000L);
         order.setTotalAmount(13_000L);
-        order.setStatus(OrderStatus.SHIPPED);
+        order.setStatus(OrderStatus.DELIVERED);
         orderRepository.save(order);
 
         Order completed = orderService.confirmReceived(order.getId(), buyer.getId());
@@ -174,6 +186,31 @@ class OrderServiceTest {
         assertTrue(walletFacade.payoutSellerCalled);
         assertEquals(10_000L, walletFacade.lastFinalPrice);
         assertEquals(3_000L, walletFacade.lastShippingFee);
+        assertEquals(0.05, walletFacade.lastFeePercent);
+    }
+
+    @Test
+    @DisplayName("Phí sàn được snapshot khi tạo đơn: đổi cấu hình sau đó không ảnh hưởng đơn cũ khi giải ngân")
+    void testPlatformFeeSnapshot_IsUsedOnPayout() {
+        DummySystemConfigFacade config = new DummySystemConfigFacade(5);
+        orderService.setSystemConfigFacade(config);
+
+        Order created = orderService.createOrder(
+                auction.getId(), buyer.getId(), seller.getId(), PurchaseType.AUCTION_WIN, 10_000L, 0L);
+        assertEquals(5, created.getPlatformFeePercent());
+
+        // Admin đổi phí sàn lên 10% sau khi đơn đã phát sinh
+        config.platformFeePercent = 10;
+
+        created.setShippingFee(3_000L);
+        created.setTotalAmount(13_000L);
+        created.setStatus(OrderStatus.DELIVERED);
+        orderRepository.save(created);
+
+        Order completed = orderService.confirmReceived(created.getId(), buyer.getId());
+
+        assertEquals(OrderStatus.COMPLETED, completed.getStatus());
+        assertEquals(5, completed.getPlatformFeePercent());
         assertEquals(0.05, walletFacade.lastFeePercent);
     }
 
@@ -247,6 +284,17 @@ class OrderServiceTest {
     }
 
     // --- Doubles ---
+    static class DummySystemConfigFacade implements SystemConfigFacade {
+        int platformFeePercent;
+        DummySystemConfigFacade(int platformFeePercent) {
+            this.platformFeePercent = platformFeePercent;
+        }
+        @Override public int getPlatformFeePercent() { return platformFeePercent; }
+        @Override public int getPaymentDeadlineHours() { return 72; }
+        @Override public int getMaxUnpaidStrikes() { return 3; }
+        @Override public long calculateMinimumNextBid(long currentPrice) { return currentPrice + 10_000L; }
+    }
+
     static class DummyWalletFacade implements WalletFacade {
         boolean payOrderCalled = false;
         long lastPaidAmount = 0L;
@@ -410,6 +458,7 @@ class OrderServiceTest {
         @Override public List<Item> findByCategoryIdOrderByCreatedAtDesc(Long categoryId) { return Collections.emptyList(); }
         @Override public <S extends Item> S save(S entity) { store.put(entity.getId(), entity); return entity; }
         @Override public Optional<Item> findById(Long id) { return Optional.ofNullable(store.get(id)); }
+        @Override public Optional<Item> findByIdForUpdate(Long id) { return findById(id); }
         @Override public boolean existsById(Long id) { return store.containsKey(id); }
         @Override public long count() { return store.size(); }
         @Override public void deleteById(Long id) { store.remove(id); }
@@ -448,6 +497,7 @@ class OrderServiceTest {
         @Override public boolean existsByEmail(String email) { return store.values().stream().anyMatch(u -> u.getEmail().equals(email)); }
         @Override public <S extends User> S save(S entity) { store.put(entity.getId(), entity); return entity; }
         @Override public Optional<User> findById(Long id) { return Optional.ofNullable(store.get(id)); }
+        @Override public Optional<User> findByIdForUpdate(Long id) { return findById(id); }
         @Override public boolean existsById(Long id) { return store.containsKey(id); }
         @Override public long count() { return store.size(); }
         @Override public void deleteById(Long id) { store.remove(id); }

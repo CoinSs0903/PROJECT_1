@@ -30,6 +30,10 @@ public class Order extends BaseEntity {
     @Column(name = "shipping_fee_confirmed", nullable = false)
     private boolean shippingFeeConfirmed = true;
 
+    /** Snapshot phí sàn (%) tại thời điểm tạo đơn; dùng khi giải ngân để cấu hình mới không ảnh hưởng đơn cũ. */
+    @Column(name = "platform_fee_percent")
+    private Integer platformFeePercent;
+
     @Column(name = "total_amount", nullable = false)
     private long totalAmount;
 
@@ -104,6 +108,14 @@ public class Order extends BaseEntity {
 
     public boolean isShippingFeeConfirmed() {
         return shippingFeeConfirmed;
+    }
+
+    public Integer getPlatformFeePercent() {
+        return platformFeePercent;
+    }
+
+    public void setPlatformFeePercent(Integer platformFeePercent) {
+        this.platformFeePercent = platformFeePercent;
     }
 
     public void setShippingFeeConfirmed(boolean shippingFeeConfirmed) {

@@ -97,11 +97,22 @@ public class ProxyBiddingService {
 
     @Transactional
     public BidResultDto processBid(Long auctionId, Long bidderId, long maxAmount) {
-        // 1. Pessimistic write lock on auction
+        // 1. Khóa dòng người dùng trước (cùng thứ tự khóa với luồng Admin khóa tài khoản)
+        // để trạng thái ACTIVE/RESTRICTED_BIDDING/BANNED không bị race với thao tác đặt giá.
+        User bidder = userRepository.findByIdForUpdate(bidderId)
+                .orElseThrow(() -> new IllegalArgumentException("Người dùng không tồn tại: " + bidderId));
+        if (bidder.getStatus() == UserStatus.RESTRICTED_BIDDING) {
+            throw new IllegalStateException("Tài khoản của bạn đang bị hạn chế đấu giá. Bạn không thể đặt thêm giá mới hoặc Mua Ngay.");
+        }
+        if (bidder.getStatus() != UserStatus.ACTIVE) {
+            throw new IllegalStateException("Tài khoản của bạn đã bị khóa, không thể tham gia đấu giá.");
+        }
+
+        // 2. Pessimistic write lock on auction
         Auction auction = auctionRepository.findByIdForUpdate(auctionId)
                 .orElseThrow(() -> new IllegalArgumentException("Phiên đấu giá không tồn tại: " + auctionId));
 
-        // 2. Validate auction state
+        // 3. Validate auction state
         if (auction.getStatus() != AuctionStatus.ACTIVE) {
             throw new IllegalStateException("Phiên đấu giá không ở trạng thái hoạt động (Trạng thái: " + auction.getStatus() + ").");
         }
@@ -114,12 +125,6 @@ public class ProxyBiddingService {
 
         if (item.getSellerId().equals(bidderId)) {
             throw new IllegalArgumentException("Người bán không thể tự đặt giá cho sản phẩm của mình.");
-        }
-
-        User bidder = userRepository.findById(bidderId)
-                .orElseThrow(() -> new IllegalArgumentException("Người dùng không tồn tại: " + bidderId));
-        if (bidder.getStatus() != UserStatus.ACTIVE) {
-            throw new IllegalStateException("Tài khoản của bạn đang bị khoá hoặc chưa kích hoạt.");
         }
 
         // Validate minimum required bid

@@ -55,9 +55,9 @@ stateDiagram-v2
 Vòng đời đơn hàng trong bảng `orders` sau khi chốt người thắng phiên đấu giá hoặc Buy It Now:
 - `AWAITING_PAYMENT`: Chờ người mua thanh toán tiền hàng (hạn 72 giờ).
 - `PAID`: Đã thanh toán tiền hàng qua Ví (tiền được tạm giữ an toàn trong ví Escrow).
-- `SHIPPED`: Người bán đã bàn giao hàng cho đơn vị vận chuyển và cập nhật mã vận đơn (`tracking_number`).
-- `DELIVERED`: Người mua đã nhận được hàng hoặc hệ thống tự động xác nhận sau 7 ngày.
-- `COMPLETED`: Đơn hàng hoàn tất, giải ngân tiền cho Seller (trừ phí sàn 5%).
+- `SHIPPED`: Người bán đã gửi hàng đi và cập nhật mã vận đơn (`tracking_number`).
+- `DELIVERED`: Đơn hàng đang trên đường giao tới người mua (người bán xác nhận hoặc tự động xác nhận sau 7 ngày).
+- `COMPLETED`: Người mua xác nhận đã nhận hàng thành công; đơn hoàn tất, giải ngân tiền cho Seller (trừ phí sàn 5%).
 - `CANCELLED_UNPAID`: Quá hạn 72 giờ không thanh toán, người mua bị phạt 1 gậy (Unpaid Item Strike).
 - `DISPUTED`: Đơn hàng đang có khiếu nại mở từ `PAID`/`SHIPPED` với hạn đối chất 48 giờ (`dispute_deadline`).
 - `REFUNDED`: Giải quyết khiếu nại chấp thuận hoàn tiền cho Buyer.

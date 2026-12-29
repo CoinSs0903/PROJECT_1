@@ -46,6 +46,7 @@ public class AuctionController {
         model.addAttribute("minPrice", minPrice);
         model.addAttribute("maxPrice", maxPrice);
         model.addAttribute("sortBy", sortBy);
+        model.addAttribute("serverTime", System.currentTimeMillis());
         return "index";
     }
 
@@ -65,6 +66,7 @@ public class AuctionController {
         model.addAttribute("minPrice", minPrice);
         model.addAttribute("maxPrice", maxPrice);
         model.addAttribute("sortBy", sortBy);
+        model.addAttribute("serverTime", System.currentTimeMillis());
         return "auction/list";
     }
 
@@ -76,6 +78,7 @@ public class AuctionController {
         AuctionDetailDto auction = auctionService.getAuctionDetail(id, currentUserId);
         model.addAttribute("auction", auction);
         model.addAttribute("currentUserId", currentUserId);
+        model.addAttribute("serverTime", System.currentTimeMillis());
         return "auction/detail";
     }
 
